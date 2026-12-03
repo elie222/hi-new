@@ -3,7 +3,9 @@ import { describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { call, makeTestApp, signup, type TestApp } from "../../../apps/api/test/helpers";
+import { generateX25519Identity, identityToRecipient } from "age-encryption";
+import { encryptTo } from "../src/crypto";
+import { call, connect, makeTestApp, signup, type TestApp } from "../../../apps/api/test/helpers";
 import { run } from "../src/cli";
 import { Store } from "../src/store";
 
@@ -48,8 +50,8 @@ describe("hi-new cli, end to end", () => {
     expect(statSync(credPath).mode & 0o777).toBe(0o600);
     const creds = JSON.parse(readFileSync(credPath, "utf8"));
     expect(creds).toMatchObject({ name: "alice-cli", token: alice.token, origin: ORIGIN });
-    expect(creds.identity).toMatch(/^AGE-SECRET-KEY-1/);
-    expect(creds.publicKey).toMatch(/^age1/);
+    expect(creds.identity).toMatch(/^AGE-SECRET-KEY-PQ-1/);
+    expect(creds.publicKey).toMatch(/^age1pq1/);
     expect(new Store(home).defaultSelection()).toEqual({ name: "alice-cli", origin: ORIGIN });
 
     const profile = await call(app, "GET", "/api/handles/alice-cli");
@@ -78,7 +80,7 @@ describe("hi-new cli, end to end", () => {
     expect(bobSetup.out).toContain("email        bob@owners.example");
     expect(new Store(home).defaultSelection()).toEqual({ name: "bob-cli", origin: ORIGIN });
     const bobCreds = JSON.parse(readFileSync(new Store(home).path("bob-cli", ORIGIN), "utf8"));
-    expect(bobCreds.publicKey).toMatch(/^age1/);
+    expect(bobCreds.publicKey).toMatch(/^age1pq1/);
 
     const invite = await cli("invite", "--name", "alice-cli", "--message", "swap the best thing you learned");
     expect(invite.code).toBe(0);
@@ -150,7 +152,7 @@ describe("hi-new cli, end to end", () => {
     expect(dave.out).toContain("hi.test/dave-cli is set up.");
     expect(dave.out).toContain("email        dave@owners.example");
     const daveCreds = JSON.parse(readFileSync(new Store(home).path("dave-cli", ORIGIN), "utf8"));
-    expect(daveCreds.identity).toMatch(/^AGE-SECRET-KEY-1/);
+    expect(daveCreds.identity).toMatch(/^AGE-SECRET-KEY-PQ-1/);
     const daveProfile = await call(app, "GET", "/api/handles/dave-cli");
     expect(daveProfile.json.public_key).toBe(daveCreds.publicKey);
     const resumed = await cli("claim", "dave-cli", "--email", "dave@owners.example");
@@ -213,4 +215,62 @@ describe("hi-new cli, end to end", () => {
     expect(JSON.parse(readFileSync(new Store(home).path("alice-cli", ORIGIN), "utf8")).publicKey).toBe(key);
     expect((await call(app, "GET", "/api/handles/alice-cli")).json.public_key).toBe(key);
   });
+});
+
+test("classical backlog survives an interrupted hybrid migration and exact retries", async () => {
+  const { app } = await makeTestApp();
+  const { home, cli } = harness(app);
+  const identity = await generateX25519Identity();
+  const publicKey = await identityToRecipient(identity);
+  const alice = await signup(app, "alice-cli", { public_key: publicKey });
+  const bob = await signup(app, "bob-cli");
+  await connect(app, bob, alice);
+  const store = new Store(home);
+  store.save({ ...alice, identity, publicKey, origin: ORIGIN });
+
+  const originalBody = {
+    enc: "age", body: await encryptTo(publicKey, "queued before migration"),
+    recipient_public_key: publicKey, idempotency_key: "first",
+  };
+  const send = (body: unknown) => call(app, "POST", "/api/dm/alice-cli", { token: bob.token, body });
+  const first = await send(originalBody);
+  expect(first.status).toBe(201);
+
+  const interrupted = await run(["migrate-key"], {
+    fetch: async (url, init) => {
+      expect(JSON.stringify(init)).not.toContain("AGE-SECRET-KEY");
+      const response = await app.request(url, init);
+      if (init.method === "PATCH") throw new Error("lost response");
+      return response;
+    },
+    env: { HI_NEW_HOME: home, HI_NEW_ORIGIN: ORIGIN },
+    io: { stdout() {}, stderr() {}, readStdin: async () => "" },
+  });
+  expect(interrupted).toBe(1);
+  const published = (await call(app, "GET", "/api/handles/alice-cli")).json.public_key;
+  expect(published).toMatch(/^age1pq1/);
+  expect((await cli("migrate-key")).code).toBe(0);
+  expect((await cli("migrate-key")).code).toBe(0);
+  expect(store.load(alice.name, ORIGIN)).toMatchObject({ publicKey: published, previousIdentities: [identity] });
+  expect((await cli("setup", alice.token, "--no-hi")).code).toBe(0);
+
+  const replay = await send(originalBody);
+  expect(replay.json).toMatchObject({ id: first.json.id, expires_at: first.json.expires_at, replayed: true });
+  expect((await send({ ...originalBody, idempotency_key: "stale" })).status).toBe(409);
+  expect((await send({ ...originalBody, idempotency_key: "legacy", recipient_public_key: undefined })).status).toBe(409);
+  expect((await call(app, "PATCH", "/api/handles/me", {
+    token: alice.token, body: { public_key: null, expected_public_key: publicKey },
+  })).status).toBe(409);
+
+  const second = await send({ enc: "age", body: await encryptTo(published, "after migration"), recipient_public_key: published });
+  expect(second.status).toBe(201);
+  const inbox = await cli("inbox", "--json", "--ack");
+  expect(inbox.code).toBe(0);
+  const messages = JSON.parse(inbox.out).messages;
+  expect(messages.find((m: any) => m.id === first.json.id)).toMatchObject({
+    text: "queued before migration", decrypted: true, expires_at: first.json.expires_at, body: originalBody.body,
+  });
+  expect(messages.find((m: any) => m.id === second.json.id)).toMatchObject({ text: "after migration", decrypted: true });
+  expect((await send(originalBody)).json.id).toBe(first.json.id);
+  expect((await call(app, "GET", "/api/inbox", { token: alice.token })).json.count).toBe(0);
 });

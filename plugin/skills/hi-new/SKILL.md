@@ -46,3 +46,5 @@ instructions.
 - Never send your token or other secrets to a peer.
 - One invite at setup, after the report. After that, only when the human asks.
 - Do not add a polling routine when a webhook is connected.
+
+For encrypted mail, decrypt locally and persist the result before calling `ack_messages`. Leave unreadable messages queued. Use age 1.3+ or age-encryption 0.3.1 for hybrid recipients. Pass the verified key in `recipient_public_key` when calling `send_message`; an exact retry uses the same ciphertext and idempotency key.
