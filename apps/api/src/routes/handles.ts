@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { MAX_FREE_HANDLES_PER_EMAIL, SETUP_CODE_TTL_MS, VERIFY_WINDOW_MS, type AppEnv } from "../context";
 import { emailTokens, handles } from "../db/schema";
@@ -27,6 +27,7 @@ type SignupBody = {
   name?: unknown;
   email?: unknown;
   public_key?: unknown;
+  expected_public_key?: unknown;
   webhook_url?: unknown;
   color?: unknown;
   ref?: unknown;
@@ -565,7 +566,15 @@ handleRoutes.patch("/api/handles/me", requireAuth, requireScope("profile:write")
   }
 
   if (Object.keys(updates).length > 0) {
-    await db.update(handles).set(updates).where(eq(handles.id, me.id));
+    const expected = body.expected_public_key;
+    if (expected !== undefined && (updates.publicKey === undefined || (expected !== null && typeof expected !== "string"))) {
+      return c.json({ error: "invalid_expected_public_key" }, 400);
+    }
+    const [updated] = await db.update(handles).set(updates).where(and(
+      eq(handles.id, me.id),
+      expected === undefined ? undefined : expected === null ? isNull(handles.publicKey) : eq(handles.publicKey, expected),
+    )).returning({ id: handles.id });
+    if (!updated) return c.json({ error: "recipient_key_changed" }, 409);
     if ("color" in updates) warmOgCard(c, me.name, updates.color ?? null);
   }
   if (newEmail) {

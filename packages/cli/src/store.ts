@@ -1,5 +1,5 @@
 // Credentials are scoped to their deployment and replaced atomically.
-import { closeSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, linkSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -8,6 +8,7 @@ export type Credentials = {
   name: string;
   token: string;
   identity: string | null;
+  previousIdentities?: string[];
   publicKey: string | null;
   origin: string;
   claimEmail?: string;
@@ -67,7 +68,7 @@ export class Store {
     return join(this.originDir(origin), `${name}.json`);
   }
 
-  private writePrivate(path: string, data: string): void {
+  private writePrivate(path: string, data: string, exclusive = false): void {
     mkdirSync(this.dir, { recursive: true, mode: 0o700 });
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const temporary = `${path}.${randomUUID()}.tmp`;
@@ -78,7 +79,8 @@ export class Store {
       fsyncSync(fd);
       closeSync(fd);
       fd = undefined;
-      renameSync(temporary, path);
+      if (exclusive) linkSync(temporary, path);
+      else renameSync(temporary, path);
       const directory = openSync(dirname(path), "r");
       try { fsyncSync(directory); } finally { closeSync(directory); }
     } finally {
@@ -87,6 +89,17 @@ export class Store {
         if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
       }
     }
+  }
+
+  rotationIdentity(name: string, origin: string, publicKey: string, candidate: string): string {
+    const source = createHash("sha256").update(publicKey).digest("hex");
+    const path = `${this.path(name, origin)}.${source}.rotation`;
+    try {
+      this.writePrivate(path, candidate, true);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
+    }
+    return readFileSync(path, "utf8");
   }
 
   save(creds: Credentials): string {
@@ -113,6 +126,7 @@ export class Store {
     return {
       name, token: raw.token,
       identity: typeof raw.identity === "string" ? raw.identity : null,
+      ...(Array.isArray(raw.previousIdentities) ? { previousIdentities: raw.previousIdentities } : {}),
       publicKey: typeof raw.publicKey === "string" ? raw.publicKey : null,
       origin: storedOrigin,
       ...(typeof raw.claimEmail === "string" ? { claimEmail: raw.claimEmail } : {}),

@@ -87,7 +87,7 @@ export class Api {
     return this.request("GET", "/api/handles/me");
   }
 
-  patchMe(patch: { public_key?: string | null; email?: string }): Promise<Json> {
+  patchMe(patch: { expected_public_key?: string | null; public_key?: string | null; email?: string }): Promise<Json> {
     return this.request("PATCH", "/api/handles/me", { body: patch });
   }
 

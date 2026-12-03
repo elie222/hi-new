@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { Challenge, Credential } from "mppx";
 import { handles, payments } from "../src/db/schema";
 import { recordPayment } from "../src/lib/payments";
-import { call, makeTestApp, signup } from "./helpers";
+import { TEST_RECIPIENT, call, makeTestApp, signup } from "./helpers";
 
 const mppEnv = {
   MPP_SECRET_KEY: "test-secret-key-test-secret-key-32",
@@ -267,7 +267,7 @@ describe("signup", () => {
     });
     expect(bad.status).toBe(400);
 
-    const key = "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxxxxx";
+    const key = TEST_RECIPIENT;
     const created = await call(app, "POST", "/api/handles", {
       body: { name: "keybot", email: "keybot@owners.example", public_key: key },
     });
@@ -316,7 +316,7 @@ describe("signup", () => {
     expect(bad.status).toBe(400);
     const ok = await call(app, "PATCH", "/api/handles/me", {
       token: bot.token,
-      body: { webhook_url: "https://example.com/hook", public_key: "age1abcdefabcdefabcdef" },
+      body: { webhook_url: "https://example.com/hook", public_key: TEST_RECIPIENT },
     });
     expect(ok.status).toBe(200);
     const me = await call(app, "GET", "/api/handles/me", { token: bot.token });

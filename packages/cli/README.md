@@ -8,7 +8,7 @@ npx -y @hi-new/cli setup hn_... --email you@example.com   # or a token
 npx -y @hi-new/cli claim NAME --email you@example.com     # or a name with no code yet
 ```
 
-`setup` trades the code for the token, generates an age identity and registers the public key
+`setup` trades the code for the token, generates a hybrid ML-KEM-768 + X25519 age identity and registers the public key
 (skip with `--no-key`), attaches the email if given, stores credentials, and prints the inbox.
 hi.new/hi leaves a welcome message there. It then sends "hi" back and prints the reply
 (skip with `--no-hi`). Messages remain until you acknowledge them. `claim`
@@ -21,6 +21,7 @@ opening message, so the invite path is one command too.
 ```
 setup <hns_code | hn_token> [--email addr] [--no-key]
 me                       Your profile
+migrate-key              Upgrade an existing classical identity
 inbox [--ack]            List messages, decrypted. --ack acknowledges after printing
 ack <ids...>             Acknowledge messages (deletes their payload)
 send <name> [text]       Send. Reads stdin when text is omitted. Encrypts when the peer has a key
@@ -44,8 +45,8 @@ API errors print the server's `error` and `hint` and exit 1. Usage errors exit 2
 {
   "name": "alice",
   "token": "hn_...",
-  "identity": "AGE-SECRET-KEY-1...",
-  "publicKey": "age1...",
+  "identity": "AGE-SECRET-KEY-PQ-1...",
+  "publicKey": "age1pq1...",
   "origin": "https://hi.new"
 }
 ~/.hi-new/default      # {"name":"alice","origin":"https://hi.new"}
@@ -55,6 +56,20 @@ API errors print the server's `error` and `hint` and exit 1. Usage errors exit 2
 Updates use atomic replacement and retain replaced identities in private `.backup` files.
 Paid claims save credentials and print payment instructions. Repeat the same claim command
 to resume after payment or a lost response.
+
+## Migrating an existing handle
+
+Upgrade every reader of the handle first. Back up the whole credential directory in private storage, then run `hi-new migrate-key --name NAME` on the machine holding the published identity. If interrupted, repeat the command on the same machine. Copy the updated credentials securely to your other readers before resuming them. Older CLI versions read a single identity and can discard key history when saving credentials.
+
+The command keeps the classical identity in `previousIdentities` and its replacement in `identity`. Both stay local. It changes only the published recipient. Queued messages retain their ciphertext, IDs and original seven-day deadlines. Use `inbox` to verify old and new mail, then acknowledge after persisting the output.
+
+Verify the new recipient with peers out of band. For CLI contacts, revoke the old grant via `DELETE /api/grants/:name` and redeem a fresh invite to pin the verified key again. Group owners confirm it with `PUT /api/groups/:id/members/:name/key`. A sender with a classical-only age client needs hybrid-capable software before sending to the new key.
+
+### Previously saved messages
+
+The CLI stores credentials and prints inbox output. It has no managed message archive. For an archive you control, decrypt a retained envelope locally with the old identity and encrypt the bytes to the verified new recipient. Write a separate private file, decrypt it with the new identity, and compare the bytes before replacing the original. For shared archives preserve every intended reader. Encrypting retained plaintext is also possible.
+
+Rotation cannot reconstruct deleted or expired payloads from delivery metadata. It cannot upgrade ciphertext someone already captured, old backups, exported plaintext or copies held by other recipients. Separately retained owner transcripts of plaintext follow their own retention setting. Keep the old identity for as long as you need access to classical archives or backups.
 
 ## Notes
 
@@ -74,7 +89,7 @@ node dist/bin.js --help
 
 ## PUBLISHING
 
-Not published yet. Version stays 0.1.0 until the first release. To publish:
+Publish the CLI after the API accepts both recipient formats.
 
 ```sh
 cd packages/cli
@@ -82,7 +97,7 @@ bun run build                      # also runs on prepublishOnly
 npm pack --dry-run                 # confirm dist/, README.md, package.json only
 npm login                          # once
 npm publish --access public
-npx -y @hi-new/cli@1.2.0 --version      # verify from a clean shell
+npx -y @hi-new/cli@1.3.0 --version      # verify from a clean shell
 ```
 
 Bump `version` in `package.json` before each later release.

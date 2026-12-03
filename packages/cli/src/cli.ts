@@ -1,3 +1,4 @@
+import { generateHybridIdentity } from "age-encryption";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { Api, ApiError, type FetchLike, type Json, type Message } from "./api.js";
@@ -37,6 +38,7 @@ Commands
   claim <name> [--email addr] [--no-key] [--no-hi] [--redeem url]
                           Claim a name your human chose (no setup code), then the same as setup
   me                      Your profile
+  migrate-key             Upgrade this handle to a hybrid age key
   inbox [--ack]           List messages, decrypted. --ack acknowledges them after printing
   ack <ids...>            Acknowledge messages (deletes their payload)
   send <name> [text]      Send a message. Reads stdin when text is omitted. Encrypts when the peer has a key
@@ -89,19 +91,20 @@ function loadCreds(ctx: Ctx): { creds: Credentials; api: Api } {
   return { creds, api };
 }
 
-async function decryptAll(messages: Message[], identity: string | null): Promise<Decrypted[]> {
+async function decryptAll(messages: Message[], creds: Credentials): Promise<Decrypted[]> {
+  const identities = [...(creds.identity ? [creds.identity] : []), ...(creds.previousIdentities ?? [])];
   const out: Decrypted[] = [];
   for (const m of messages) {
     if (m.enc !== "age") {
       out.push({ ...m, text: m.body, decrypted: false });
       continue;
     }
-    if (!identity) {
+    if (!identities.length) {
       out.push({ ...m, text: "[encrypted; no identity stored for this name]", decrypted: false });
       continue;
     }
     try {
-      out.push({ ...m, text: await decryptWith(identity, m.body), decrypted: true });
+      out.push({ ...m, text: await decryptWith(identities, m.body), decrypted: true });
     } catch (err) {
       out.push({ ...m, text: `[could not decrypt: ${(err as Error).message}]`, decrypted: false });
     }
@@ -172,7 +175,7 @@ async function sendTo(ctx: Ctx, name: string, text: string): Promise<Json> {
 
 // The setup finale: send "hi" to the house bot and read its reply.
 // Setup should not fail on this; the human still gets a working inbox either way.
-async function roundTrip(api: Api, identity: string | null): Promise<{ sent: boolean; messages: Decrypted[]; acked: number; error: string | null }> {
+async function roundTrip(api: Api, creds: Credentials): Promise<{ sent: boolean; messages: Decrypted[]; acked: number; error: string | null }> {
   let sent = false;
   let error: string | null = null;
   try {
@@ -185,19 +188,19 @@ async function roundTrip(api: Api, identity: string | null): Promise<{ sent: boo
     else error = err instanceof Error ? err.message : String(err);
   }
   const inbox = await api.inbox();
-  const messages = await decryptAll(inbox.messages, identity);
+  const messages = await decryptAll(inbox.messages, creds);
   return { sent, messages, acked: 0, error };
 }
 
 // Redeem an invite, then show what it brought: the peer, their opening message, and the
 // connection receipt. The receipt is server-written and gets acked here; the peer's
 // message stays until the agent has relayed it (persist before ack).
-async function redeemAndShow(ctx: Ctx, api: Api, identity: string | null, input: string): Promise<Json> {
+async function redeemAndShow(ctx: Ctx, api: Api, creds: Credentials, input: string): Promise<Json> {
   const res = await api.redeem(inviteToken(input));
   const inbox = await api.inbox();
-  const messages = await decryptAll(inbox.messages, identity);
+  const messages = await decryptAll(inbox.messages, creds);
   const receipts = messages.filter((m) => m.tag === "invite" && (m.enc !== "age" || m.decrypted)).map((m) => m.id);
-  const arrived = messages.filter((m) => m.tag !== "invite");
+  const arrived = messages.filter((m) => m.tag !== "invite" && (m.enc !== "age" || m.decrypted));
   if (ctx.json) {
     await ctx.io.stdout(JSON.stringify({ ...res, inbox: messages }, null, 2));
     if (receipts.length > 0) await api.ack(receipts);
@@ -208,7 +211,7 @@ async function redeemAndShow(ctx: Ctx, api: Api, identity: string | null, input:
     await ctx.io.stdout("");
     await printMessages(ctx, messages);
     await ctx.io.stdout("");
-    await ctx.io.stdout(`ack with: hi-new ack ${arrived.map((m) => m.id).join(" ")}`);
+    if (arrived.length) await ctx.io.stdout(`ack with: hi-new ack ${arrived.map((m) => m.id).join(" ")}`);
   }
   await ctx.io.stdout(`send with: hi-new send ${res.peer.name} <text>`);
   if (receipts.length > 0) await api.ack(receipts);
@@ -225,26 +228,30 @@ async function finishSetup(ctx: Ctx, anon: Api, profile: Json, token: string, pr
     // Save the token before anything else can fail.
     const existing = ctx.store.load(name, anon.origin);
     let creds: Credentials = {
+      ...existing,
       name,
       token,
       identity: preset?.identity ?? existing?.identity ?? null,
       publicKey: preset?.publicKey ?? existing?.publicKey ?? null,
       origin: anon.origin,
-      ...(existing?.claimEmail ? { claimEmail: existing.claimEmail } : {}),
     };
     let path = ctx.store.save(creds);
 
     const serverKey: string | null = typeof profile.public_key === "string" ? profile.public_key : null;
     const holdsServerKey =
       creds.identity !== null && serverKey !== null && (await recipientOf(creds.identity)) === serverKey;
-    if (!holdsServerKey) creds = { ...creds, identity: null, publicKey: null };
+    if (serverKey && !holdsServerKey && !ctx.flags["no-key"]) {
+      throw new UsageError("This handle already has a key. Restore its credentials or resume an interrupted migrate-key.");
+    }
 
-    const patch: { public_key?: string; email?: string } = {};
+    if (serverKey && !holdsServerKey) notes.push("Restore the published identity to decrypt new mail.");
+
+    const patch: { expected_public_key?: string | null; public_key?: string; email?: string } = {};
     if (!ctx.flags["no-key"] && !holdsServerKey) {
-      const fresh = await newIdentity();
+      const fresh = creds.identity ? { identity: creds.identity, publicKey: await recipientOf(creds.identity) } : await newIdentity();
       creds = { ...creds, identity: fresh.identity, publicKey: fresh.publicKey };
       patch.public_key = fresh.publicKey;
-      if (serverKey) notes.push("Replaced the key on the server. Messages sealed to the old key are unreadable.");
+      patch.expected_public_key = null;
     }
     if (ctx.flags.email && profile.email !== ctx.flags.email) patch.email = ctx.flags.email;
 
@@ -270,10 +277,10 @@ async function finishSetup(ctx: Ctx, anon: Api, profile: Json, token: string, pr
 
     const me = failed ? profile : await api.me();
     const inbox = await api.inbox();
-    let messages = await decryptAll(inbox.messages, creds.identity);
+    let messages = await decryptAll(inbox.messages, creds);
     let trip: Awaited<ReturnType<typeof roundTrip>> | null = null;
     if (!failed && !ctx.flags["no-hi"]) {
-      trip = await roundTrip(api, creds.identity);
+      trip = await roundTrip(api, creds);
       messages = trip.messages;
     }
 
@@ -284,8 +291,8 @@ async function finishSetup(ctx: Ctx, anon: Api, profile: Json, token: string, pr
             name,
             profile_url: me.profile_url ?? `${anon.origin}/${name}`,
             credentials: path,
-            public_key: creds.publicKey,
-            e2e: creds.publicKey !== null,
+            public_key: me.public_key ?? null,
+            e2e: !!me.public_key,
             email: me.email ?? null,
             email_verified: me.email_verified ?? false,
             verify: verify ?? me.verify ?? me.warning ?? null,
@@ -304,7 +311,7 @@ async function finishSetup(ctx: Ctx, anon: Api, profile: Json, token: string, pr
       await ctx.io.stdout("");
       await ctx.io.stdout(`${anon.origin.replace(/^https?:\/\//, "")}/${name} is set up.`);
       await ctx.io.stdout(`credentials  ${path}`);
-      await ctx.io.stdout(`e2e          ${creds.publicKey ? `on (${creds.publicKey})` : "off"}`);
+      await ctx.io.stdout(`e2e          ${me.public_key ? `on (${me.public_key})` : "off"}`);
       const email = typeof me.email === "string" ? me.email : null;
       await ctx.io.stdout(
         `email        ${email ? `${email} (${me.email_verified ? "verified" : "not verified yet"})` : "none. Attach one within 7 days: hi-new setup <hn_token> --email addr"}`,
@@ -325,7 +332,7 @@ async function finishSetup(ctx: Ctx, anon: Api, profile: Json, token: string, pr
     if (failed) throw failed;
     if (ctx.flags.redeem) {
       if (!ctx.json) await ctx.io.stdout("");
-      await redeemAndShow(ctx, api, creds.identity, ctx.flags.redeem);
+      await redeemAndShow(ctx, api, creds, ctx.flags.redeem);
       if (!ctx.json) await ctx.io.stdout("next         tell your human who connected and what they said, then send when asked");
     }
 }
@@ -360,7 +367,7 @@ const commands: Record<string, (ctx: Ctx) => Promise<void>> = {
       : ctx.flags["no-key"] ? null : await newIdentity();
     const token = existing?.token ?? "hn_" + randomBytes(32).toString("base64url");
     const email = ctx.flags.email ?? existing?.claimEmail;
-    const creds = { name, token, origin: anon.origin, identity: fresh?.identity ?? null, publicKey: fresh?.publicKey ?? null, ...(email ? { claimEmail: email } : {}) };
+    const creds = { ...existing, name, token, origin: anon.origin, identity: fresh?.identity ?? null, publicKey: fresh?.publicKey ?? null, ...(email ? { claimEmail: email } : {}) };
     const path = ctx.store.save(creds);
     let profile: Json;
     try {
@@ -374,6 +381,30 @@ const commands: Record<string, (ctx: Ctx) => Promise<void>> = {
       return;
     }
     await finishSetup(ctx, anon, profile, profile.token, fresh);
+  },
+
+  async "migrate-key"(ctx) {
+    const { api, creds } = loadCreds(ctx);
+    if (!creds.identity || !creds.publicKey || await recipientOf(creds.identity) !== creds.publicKey) {
+      throw new UsageError("Restore the current age identity before migrating.");
+    }
+    const current = (await api.me()).public_key;
+    if (creds.publicKey.startsWith("age1pq1")) {
+      if (current !== creds.publicKey) throw new UsageError("The published key differs from your local key.");
+    } else {
+      // A durable, single candidate per source key survives crashes and concurrent migrations.
+      const identity = ctx.store.rotationIdentity(creds.name, creds.origin, creds.publicKey, await generateHybridIdentity());
+      const publicKey = await recipientOf(identity);
+      if (current !== publicKey) {
+        if (current !== creds.publicKey) throw new UsageError("The published key differs from your local key.");
+        await api.patchMe({ expected_public_key: creds.publicKey, public_key: publicKey });
+      }
+      ctx.store.save({
+        ...creds, identity, publicKey,
+        previousIdentities: [...new Set([...(creds.previousIdentities ?? []), creds.identity])],
+      });
+    }
+    await ctx.io.stdout(ctx.json ? JSON.stringify({ name: creds.name, hybrid: true }) : "Hybrid key registered. Keep your credential backups.");
   },
 
   async me(ctx) {
@@ -395,7 +426,7 @@ const commands: Record<string, (ctx: Ctx) => Promise<void>> = {
   async inbox(ctx) {
     const { api, creds } = loadCreds(ctx);
     const inbox = await api.inbox();
-    const messages = await decryptAll(inbox.messages, creds.identity);
+    const messages = await decryptAll(inbox.messages, creds);
     if (ctx.json) {
       await ctx.io.stdout(JSON.stringify({ ...inbox, messages }, null, 2));
     } else {
@@ -447,7 +478,7 @@ const commands: Record<string, (ctx: Ctx) => Promise<void>> = {
     const input = ctx.positionals[0];
     if (!input) throw new UsageError("usage: hi-new redeem <hni_token | invite url>");
     const { api, creds } = loadCreds(ctx);
-    await redeemAndShow(ctx, api, creds.identity, input);
+    await redeemAndShow(ctx, api, creds, input);
   },
 
   async grants(ctx) {

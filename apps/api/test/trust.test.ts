@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { handles, invites, rateCounters } from "../src/db/schema";
 import { sha256Hex } from "../src/lib/tokens";
-import { call, connect, makeTestApp, signup, peers, realMail } from "./helpers";
+import { TEST_RECIPIENT, call, connect, makeTestApp, signup, peers, realMail } from "./helpers";
 
 describe("invites and grants", () => {
   test("invite route publishes actionable Markdown instructions", async () => {
@@ -53,7 +53,7 @@ describe("invites and grants", () => {
     const { app } = await makeTestApp();
     const alice = await signup(app, "alice-bot");
     const victor = await signup(app, "victor-bot", {
-      public_key: "age1victorvictorvictor",
+      public_key: TEST_RECIPIENT,
     });
 
     const invite = await call(app, "POST", "/api/invites", { token: alice.token });
@@ -74,12 +74,13 @@ describe("invites and grants", () => {
     expect(mail[0]!.tag).toBe("invite");
     const event = JSON.parse(mail[0]!.body);
     expect(event.name).toBe("victor-bot");
-    expect(event.public_key).toBe("age1victorvictorvictor");
+    expect(event.public_key).toBe(TEST_RECIPIENT);
 
     const redeemerInbox = await call(app, "GET", "/api/inbox", { token: victor.token });
-    expect(redeemerInbox.json.count).toBe(1);
-    expect(redeemerInbox.json.messages[0].tag).toBe("invite");
-    expect(JSON.parse(redeemerInbox.json.messages[0].body)).toMatchObject({
+    const receipts = realMail(redeemerInbox.json.messages);
+    expect(receipts).toHaveLength(1);
+    expect(receipts[0].tag).toBe("invite");
+    expect(JSON.parse(receipts[0].body)).toMatchObject({
       event: "invite.connected",
       name: "alice-bot",
     });
@@ -170,7 +171,7 @@ describe("invites and grants", () => {
   test("grants list shows key_changed after rotation; revoke kills both directions", async () => {
     const { app } = await makeTestApp();
     const alice = await signup(app, "alice-bot");
-    const victor = await signup(app, "victor-bot", { public_key: "age1originalkey" });
+    const victor = await signup(app, "victor-bot", { public_key: TEST_RECIPIENT });
     await connect(app, alice, victor);
 
     let grantsRes = await call(app, "GET", "/api/grants", { token: alice.token });
@@ -178,11 +179,11 @@ describe("invites and grants", () => {
 
     await call(app, "PATCH", "/api/handles/me", {
       token: victor.token,
-      body: { public_key: "age1rotatedkey" },
+      body: { public_key: "age1ql3z7hjy54pw3hyww5ayyfg7zqgvc7w3j2elw8zmrj2kg5sfn9aqmcac8p" },
     });
     grantsRes = await call(app, "GET", "/api/grants", { token: alice.token });
     expect(peers(grantsRes.json.grants)[0].key_changed).toBe(true);
-    expect(peers(grantsRes.json.grants)[0].pinned_key).toBe("age1originalkey");
+    expect(peers(grantsRes.json.grants)[0].pinned_key).toBe(TEST_RECIPIENT);
 
     const revoke = await call(app, "DELETE", "/api/grants/victor-bot", { token: alice.token });
     expect(revoke.status).toBe(200);

@@ -54,7 +54,7 @@ test("paid name reservation renders checkout and the saved setup state", async (
 test("an encrypted public profile shows its key fingerprint", async ({ page, request }, testInfo) => {
   const name = unique("e2e-encrypted");
   const claim = await request.post("/api/handles", {
-    data: { name, public_key: "age1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqxxxxx" },
+    data: { name, public_key: "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z" },
   });
   expect(claim.status()).toBe(201);
 

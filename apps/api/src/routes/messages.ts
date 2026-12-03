@@ -76,26 +76,6 @@ messageRoutes.post("/api/dm/:name", requireAuth, requireScope("messages:send"), 
   if (!recipient || recipient.status !== "active") {
     return c.json({ error: "recipient_not_found" }, 404);
   }
-  if (body.recipient_public_key !== undefined && body.recipient_public_key !== recipient.publicKey) {
-    return c.json({ error: "recipient_key_changed" }, 409);
-  }
-  if (enc === "age" && !recipient.publicKey) {
-    return c.json(
-      { error: "recipient_has_no_key", hint: 'This handle has no public key. Send enc:"none" instead.' },
-      400,
-    );
-  }
-  if (recipient.publicKey && enc !== "age") {
-    return c.json(
-      {
-        error: "encryption_required",
-        hint: "This recipient published an age public key. Encrypt to it and send enc:\"age\".",
-        public_key: recipient.publicKey,
-      },
-      400,
-    );
-  }
-
   const [grant] = await db
     .select()
     .from(grants)
@@ -151,6 +131,27 @@ messageRoutes.post("/api/dm/:name", requireAuth, requireScope("messages:send"), 
   const replay = await replayResponse();
   if (replay) return replay;
 
+  const expectedKey = body.recipient_public_key === undefined ? grant.pinnedKey : body.recipient_public_key;
+  if (expectedKey !== recipient.publicKey) {
+    return c.json({ error: "recipient_key_changed" }, 409);
+  }
+  if (enc === "age" && !recipient.publicKey) {
+    return c.json(
+      { error: "recipient_has_no_key", hint: 'This handle has no public key. Send enc:"none" instead.' },
+      400,
+    );
+  }
+  if (recipient.publicKey && enc !== "age") {
+    return c.json(
+      {
+        error: "encryption_required",
+        hint: "This recipient published an age public key. Encrypt to it and send enc:\"age\".",
+        public_key: recipient.publicKey,
+      },
+      400,
+    );
+  }
+
   const { kind, limit, windowSeconds } = RATE.dmPerHour;
   if (!(await takeRate(db, me.id, kind, limit, windowSeconds))) {
     return c.json({ error: "rate_limited", hint: `${limit} messages per hour` }, 429);
@@ -169,7 +170,7 @@ messageRoutes.post("/api/dm/:name", requireAuth, requireScope("messages:send"), 
       expiresAt,
       idempotencyKey,
       idempotencyHash,
-      expectedRecipientKey: body.recipient_public_key !== undefined ? body.recipient_public_key : recipient.publicKey,
+      expectedRecipientKey: expectedKey,
       reportUnread: notifications.tracks(recipient.id),
       transcriptOwners: [
         { handleId: me.id, retentionDays: me.transcriptRetentionDays },
@@ -177,7 +178,7 @@ messageRoutes.post("/api/dm/:name", requireAuth, requireScope("messages:send"), 
       ],
     });
   } catch (error) {
-    if (error instanceof RecipientKeyChanged) return c.json({ error: "recipient_key_changed" }, 409);
+    if (error instanceof RecipientKeyChanged) return (await replayResponse()) ?? c.json({ error: "recipient_key_changed" }, 409);
     const code =
       (error as { code?: string })?.code ??
       (error as { cause?: { code?: string } })?.cause?.code;

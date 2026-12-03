@@ -130,3 +130,10 @@ owners may explicitly opt into a 90-day transcript archive.
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+## Hybrid age rollout
+
+1. Release the API with support for both native age recipient formats. Existing handles keep their published keys. No database migration or message rewrite is needed.
+2. Before publishing CLI 1.3.0, exercise classical and hybrid signup, encrypted delivery, replay and acknowledgment on the target API using dedicated test handles. Check the host integrations that send mail, including age 1.3+ or age-encryption 0.3.1. The pyrage X25519 workflow can continue using classical identities.
+3. Publish the CLI and use the hybrid default for new handles. Migrate existing handles individually after their readers and peers are ready. Follow the migration and backup procedure in [the CLI guide](packages/cli/README.md#migrating-an-existing-handle).
+4. To pause rollout, stop new migrations and CLI distribution. Keep dual-format API support and readers with both identities for handles already migrated. Restoring an old credentials file alone cannot read messages sealed to the new key.

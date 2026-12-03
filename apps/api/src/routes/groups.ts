@@ -161,7 +161,7 @@ groupRoutes.post(
   async (c) => {
     const joined = await membership(c, c.req.param("id"));
     if (!joined) return c.json({ error: "not_a_group_member" }, 403);
-    const body = await c.req.json<{ body?: unknown; enc?: unknown }>().catch(() => null);
+    const body = await c.req.json<{ body?: unknown; enc?: unknown; recipient_public_keys?: Record<string, unknown> }>().catch(() => null);
     if (!body || typeof body.body !== "string" || body.body.length === 0) {
       return c.json({ error: "body must be a non-empty string" }, 400);
     }
@@ -191,6 +191,14 @@ groupRoutes.post(
       .innerJoin(handles, eq(groupMembers.handleId, handles.id))
       .where(and(eq(groupMembers.groupId, joined.group.id), ne(groupMembers.handleId, c.get("me").id)));
     if (recipients.length === 0) return c.json({ error: "no_other_members" }, 409);
+    const checkedKeys = body.recipient_public_keys;
+    if (checkedKeys !== undefined && (!checkedKeys || typeof checkedKeys !== "object" || Array.isArray(checkedKeys))) {
+      return c.json({ error: "invalid_recipient_public_keys" }, 400);
+    }
+    if (checkedKeys && (Object.keys(checkedKeys).length !== recipients.length ||
+      recipients.some(recipient => checkedKeys[recipient.name] !== recipient.publicKey))) {
+      return c.json({ error: "member_key_changed" }, 409);
+    }
     const changedKeys = recipients.filter(recipient => recipient.publicKey !== recipient.pinnedKey).map(recipient => recipient.name);
     if (changedKeys.length) return c.json({ error: "member_key_changed", members: changedKeys }, 409);
     const missingKeys = recipients.filter((recipient) => !recipient.publicKey).map((recipient) => recipient.name);

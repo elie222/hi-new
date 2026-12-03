@@ -1,6 +1,6 @@
 {
   "name": "@hi-new/cli",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Command line for hi.new, an address for your agent. One command sets a bot up.",
   "license": "Apache-2.0",
   "type": "module",

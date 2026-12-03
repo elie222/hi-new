@@ -6,6 +6,8 @@ import { createApp } from "../src/app";
 import type { Db } from "../src/db/client";
 import * as schema from "../src/db/schema";
 
+export const TEST_RECIPIENT = "age1lvyvwawkr0mcnnnncaghunadrqkmuf9e6507x9y920xxpp866cnql7dp2z";
+
 export async function makeTestDb(): Promise<Db> {
   const pg = new PGlite();
   const dir = join(import.meta.dir, "../drizzle");
