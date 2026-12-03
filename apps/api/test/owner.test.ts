@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createElement } from "react";
 import { user } from "../src/db/auth-schema";
 import { sha256Hex } from "../src/lib/tokens";
-import { call, connect, makeTestApp, signup, type TestApp } from "./helpers";
+import { TEST_RECIPIENT, call, connect, makeTestApp, signup, type TestApp } from "./helpers";
 
 function linkFrom(text: string, prefix: string): string {
   const match = text.match(new RegExp(`https?://[^/]+(${prefix}[\\w-]+)`));
@@ -464,7 +464,7 @@ describe("owner dashboard", () => {
 
   test("never exposes encrypted payload text to the owner dashboard", async () => {
     const { app, sent } = await makeTestApp();
-    const alice = await signup(app, "alice-bot", { public_key: "age1alicealicealice" });
+    const alice = await signup(app, "alice-bot", { public_key: TEST_RECIPIENT });
     const bob = await signup(app, "bob-bot");
     const cookie = await signIn(app, sent, "alice-bot@owners.example");
     await connect(app, alice, bob);

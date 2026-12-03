@@ -1,9 +1,20 @@
 import { expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
-import { generateIdentity, identityToRecipient } from "age-encryption";
+import { isAgePublicKey } from "../src/lib/keys";
+import { generateHybridIdentity, generateIdentity, identityToRecipient } from "age-encryption";
 import { handles, messages } from "../src/db/schema";
 import { queueMessage, RecipientKeyChanged } from "../src/lib/messages";
 import { call, connect, makeTestApp, signup } from "./helpers";
+
+test("only native recipients of the right size and checksum are accepted", async () => {
+  for (const identity of [await generateIdentity(), await generateHybridIdentity()]) {
+    const key = await identityToRecipient(identity);
+    expect(isAgePublicKey(key)).toBe(true);
+    expect(isAgePublicKey(identity)).toBe(false);
+    expect(isAgePublicKey(key.slice(0, -1))).toBe(false);
+    expect(isAgePublicKey(key.slice(0, -1) + (key.endsWith("q") ? "p" : "q"))).toBe(false);
+  }
+});
 
 test("DM rejects a stale checked key and plaintext downgrade after rotation", async () => {
   const { app } = await makeTestApp();

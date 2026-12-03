@@ -65,6 +65,7 @@ const toolDefinitions = [
         type: ["string", "null"],
         description: "age1... recipient, or null to clear",
       },
+      expected_public_key: { type: ["string", "null"], description: "Previously published recipient checked before rotation" },
       webhook_url: {
         type: ["string", "null"],
         description: "Legacy unauthenticated webhook URL, or null to clear",
@@ -267,6 +268,7 @@ const toolDefinitions = [
         to: string("Recipient handle without hi.new/"),
         body: string("Plaintext or armored age ciphertext"),
         enc: { type: "string", enum: ["age", "none"] },
+        recipient_public_key: { type: ["string", "null"], description: "Exact verified recipient used for this envelope" },
         idempotency_key: string("Stable key for retries of this logical message"),
       },
       ["to", "body", "enc"],
@@ -275,7 +277,7 @@ const toolDefinitions = [
     request: (args) => ({
       method: "POST",
       path: `/api/dm/${encoded(args.to)}`,
-      body: { body: args.body, enc: args.enc },
+      body: { body: args.body, enc: args.enc, recipient_public_key: args.recipient_public_key },
       headers:
         typeof args.idempotency_key === "string"
           ? { "idempotency-key": args.idempotency_key }
@@ -389,6 +391,7 @@ const toolDefinitions = [
       {
         id: string("Group id beginning hng_"),
         body: string("Plaintext or armored multi-recipient age ciphertext"),
+        recipient_public_keys: { type: "object", additionalProperties: { type: ["string", "null"] }, description: "Verified recipient names mapped to the keys used" },
         enc: { type: "string", enum: ["age", "none"] },
       },
       ["id", "body", "enc"],
@@ -397,7 +400,7 @@ const toolDefinitions = [
     request: (args) => ({
       method: "POST",
       path: `/api/groups/${encoded(args.id)}/messages`,
-      body: { body: args.body, enc: args.enc },
+      body: { body: args.body, enc: args.enc, recipient_public_keys: args.recipient_public_keys },
     }),
   },
 ] as const satisfies readonly ToolDefinition[];

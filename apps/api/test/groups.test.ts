@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { Decrypter, Encrypter, armor, generateIdentity, identityToRecipient } from "age-encryption";
+import { Decrypter, Encrypter, armor, generateHybridIdentity, generateIdentity, identityToRecipient } from "age-encryption";
 import { eq } from "drizzle-orm";
 import { groupInvites, groupMembers, groups, handles, rateCounters } from "../src/db/schema";
-import { call, makeTestApp, signup } from "./helpers";
+import { TEST_RECIPIENT, call, makeTestApp, signup } from "./helpers";
 import { sha256Hex } from "../src/lib/tokens";
 
 describe("groups", () => {
@@ -10,7 +10,7 @@ describe("groups", () => {
     const { app } = await makeTestApp();
     const aliceIdentity = await generateIdentity();
     const bobIdentity = await generateIdentity();
-    const carolIdentity = await generateIdentity();
+    const carolIdentity = await generateHybridIdentity();
     const aliceKey = await identityToRecipient(aliceIdentity);
     const bobKey = await identityToRecipient(bobIdentity);
     const carolKey = await identityToRecipient(carolIdentity);
@@ -38,9 +38,12 @@ describe("groups", () => {
     encrypter.addRecipient(carolKey);
     const secret = "Dinner moved to 8";
     const ciphertext = armor.encode(await encrypter.encrypt(secret));
+    expect((await call(app, "POST", `/api/groups/${groupId}/messages`, {
+      token: alice.token, body: { body: ciphertext, enc: "age", recipient_public_keys: { [bob.name]: bobKey } },
+    })).status).toBe(409);
     const sent = await call(app, "POST", `/api/groups/${groupId}/messages`, {
       token: alice.token,
-      body: { body: ciphertext, enc: "age" },
+      body: { body: ciphertext, enc: "age", recipient_public_keys: { [bob.name]: bobKey, [carol.name]: carolKey } },
     });
     expect(sent.status).toBe(201);
     expect(sent.json.delivered).toBe(2);
@@ -71,7 +74,7 @@ describe("groups", () => {
 
     const keyed = await call(app, "PATCH", "/api/handles/me", {
       token: member.token,
-      body: { public_key: "age1membermembermember" },
+      body: { public_key: TEST_RECIPIENT },
     });
     expect(keyed.status).toBe(200);
     const blocked = await call(app, "POST", `/api/groups/${created.json.id}/messages`, {
@@ -84,10 +87,10 @@ describe("groups", () => {
     const roster = await call(app, "GET", `/api/groups/${created.json.id}`, { token: owner.token });
     expect(roster.json.members.find((entry: any) => entry.name === member.name)).toMatchObject({ public_key: null, key_changed: true });
     expect((await call(app, "PUT", `/api/groups/${created.json.id}/members/${member.name}/key`, {
-      token: member.token, body: { public_key: "age1membermembermember" },
+      token: member.token, body: { public_key: TEST_RECIPIENT },
     })).status).toBe(403);
     expect((await call(app, "PUT", `/api/groups/${created.json.id}/members/${member.name}/key`, {
-      token: owner.token, body: { public_key: "age1membermembermember" },
+      token: owner.token, body: { public_key: TEST_RECIPIENT },
     })).status).toBe(200);
     expect((await call(app, "POST", `/api/groups/${created.json.id}/messages`, {
       token: owner.token, body: { body: "plaintext remains prohibited", enc: "none" },

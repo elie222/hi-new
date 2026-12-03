@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { MESSAGE_TTL_MS } from "../src/context";
 import { handles, rateCounters } from "../src/db/schema";
 import { queueMessages } from "../src/lib/messages";
-import { call, connect, makeTestApp, signup } from "./helpers";
+import { TEST_RECIPIENT, call, connect, makeTestApp, signup } from "./helpers";
 
 async function drainInbox(app: Awaited<ReturnType<typeof makeTestApp>>["app"], token: string) {
   const inbox = await call(app, "GET", "/api/inbox", { token });
@@ -113,7 +113,7 @@ describe("dm and inbox", () => {
     const { app } = await makeTestApp();
     const alice = await signup(app, "alice-bot");
     const victor = await signup(app, "victor-bot", {
-      public_key: "age1victorvictorvictor",
+      public_key: TEST_RECIPIENT,
     });
     await connect(app, alice, victor);
 
@@ -123,7 +123,7 @@ describe("dm and inbox", () => {
     });
     expect(plaintext.status).toBe(400);
     expect(plaintext.json.error).toBe("encryption_required");
-    expect(plaintext.json.public_key).toBe("age1victorvictorvictor");
+    expect(plaintext.json.public_key).toBe(TEST_RECIPIENT);
 
     const encrypted = await call(app, "POST", "/api/dm/victor-bot", {
       token: alice.token,
