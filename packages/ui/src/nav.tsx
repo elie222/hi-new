@@ -99,7 +99,8 @@ export function Nav(props: { links?: NavLink[]; signedIn?: boolean }) {
 const FOOTER_LINKS: NavLink[] = [
   { href: "/connect", label: "Connect" },
   { href: "/skill.md", label: "API" },
-  { href: "mailto:elie@getinboxzero.com", label: "Support" },
+  { href: "/privacy", label: "Privacy" },
+  { href: "mailto:support@hi.new", label: "Support" },
 ];
 
 const DEFAULT_FOOTER_LINKS: NavLink[] = [
