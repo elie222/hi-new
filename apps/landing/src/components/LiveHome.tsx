@@ -44,18 +44,28 @@ export default function LiveHome({ name, token, invitedBy, onSetupPrompt }: Prop
   const [making, setMaking] = useState(false);
   const [inviteErr, setInviteErr] = useState("");
 
-  const refresh = async () => {
+  const refresh = async (): Promise<{ pending: boolean; connected: boolean } | null> => {
     try {
       const [me, g] = await Promise.all([
         fetch("/api/handles/me", { headers: auth, cache: "no-store" }),
         fetch("/api/grants", { headers: auth, cache: "no-store" }),
       ]);
-      if (me.ok) setSetupPending((await me.json()).setup_pending === true);
+      let pending = false;
+      let connected = false;
+      if (me.ok) {
+        pending = (await me.json()).setup_pending === true;
+        setSetupPending(pending);
+      }
       if (g.ok) {
         const grants: { name: string }[] = (await g.json()).grants ?? [];
-        setPeer(grants.find((x) => x.name !== HOUSE)?.name ?? null);
+        const found = grants.find((x) => x.name !== HOUSE)?.name ?? null;
+        connected = found !== null;
+        setPeer(found);
       }
-    } catch {}
+      return { pending, connected };
+    } catch {
+      return null;
+    }
   };
 
   useEffect(() => {
@@ -64,8 +74,16 @@ export default function LiveHome({ name, token, invitedBy, onSetupPrompt }: Prop
     const began = Date.now();
     const tick = async () => {
       if (stopped) return;
-      if (document.visibilityState === "visible") await refresh();
-      if (!stopped && Date.now() - began < 30 * 60_000) timer = setTimeout(tick, 5000);
+      let done = false;
+      if (document.visibilityState === "visible") {
+        const state = await refresh();
+        if (state && !state.pending && state.connected) done = true;
+      }
+      const elapsed = Date.now() - began;
+      if (!stopped && !done && elapsed < 30 * 60_000) {
+        const delay = elapsed < 2 * 60_000 ? 5000 : elapsed < 10 * 60_000 ? 15000 : 30000;
+        timer = setTimeout(tick, delay);
+      }
     };
     tick();
     return () => { stopped = true; clearTimeout(timer); };

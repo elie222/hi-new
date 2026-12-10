@@ -15,6 +15,16 @@ export const COLOR_HEX: Record<BotColor, string> = {
 };
 
 export const MASCOT: Record<BotColor, string> = {
+  blue: "/img/p613014.webp",
+  orange: "/img/p617159.webp",
+  coral: "/img/p962491.webp",
+  teal: "/img/p621817.webp",
+  purple: "/img/p972365.webp",
+  pink: "/img/p975695.webp",
+};
+
+// Satori does not decode WebP; OG card rendering uses the original PNGs.
+export const MASCOT_PNG: Record<BotColor, string> = {
   blue: "/img/p613014.png",
   orange: "/img/p617159.png",
   coral: "/img/p962491.png",
@@ -43,6 +53,10 @@ export function effectiveColor(name: string, color: string | null | undefined): 
 
 export function mascotFor(name: string, color?: string | null): string {
   return MASCOT[effectiveColor(name, color)];
+}
+
+export function mascotPngFor(name: string, color?: string | null): string {
+  return MASCOT_PNG[effectiveColor(name, color)];
 }
 
 // The swatch hexes tuned for legible text on white (darkened where needed).

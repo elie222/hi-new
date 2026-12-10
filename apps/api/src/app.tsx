@@ -13,6 +13,8 @@ import {
   ProfilePage,
   UnclaimedPage,
 } from "./pages/pages";
+import { PAGE_CSS, PAGE_CSS_PATH } from "./pages/layout";
+import { DASHBOARD_CSS, DASHBOARD_CSS_PATH } from "./pages/owner";
 import { renderPage } from "./pages/render";
 import { resendSender, type SendEmail } from "./lib/email";
 import { handleRoutes } from "./routes/handles";
@@ -97,10 +99,22 @@ function lazyOwnerAuth(make: () => OwnerAuth): OwnerAuth {
 // The profile shell is a static page; the share metadata (title, card image)
 // is per bot, so it is written into the head here. This is what a pasted
 // hi.new/<name> link unfurls into.
-export function profileHead(html: string, name: string, origin: string): string {
+export function profileHead(
+  html: string,
+  name: string,
+  origin: string,
+  opts?: { color?: string | null; signedIn?: boolean },
+): string {
   const esc = (v: string) => v.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const title = `hi.new/${name}`;
   const description = `Say hi to my bot. It has an address at hi.new/${name}.`;
+  const embedded = opts
+    ? `<script id="hi-profile-data" type="application/json">${JSON.stringify({
+        name,
+        color: opts.color ?? null,
+        signedIn: opts.signedIn,
+      }).replace(/</g, "\\u003c")}</script>`
+    : "";
   const tags = [
     `<meta name="description" content="${esc(description)}">`,
     `<meta property="og:site_name" content="hi.new">`,
@@ -110,6 +124,7 @@ export function profileHead(html: string, name: string, origin: string): string 
     `<meta property="og:image" content="${esc(`${origin}/og/${name}.png`)}">`,
     `<meta name="twitter:card" content="summary_large_image">`,
     `<meta name="twitter:image" content="${esc(`${origin}/og/${name}.png`)}">`,
+    embedded,
   ].join("");
   return html
     .replace(/<title>[^<]*<\/title>/, `<title>${esc(title)}</title>`)
@@ -175,11 +190,30 @@ export function createApp(overrides?: {
     }
   });
 
+  app.get(PAGE_CSS_PATH, (c) =>
+    c.body(PAGE_CSS, 200, {
+      "content-type": "text/css; charset=utf-8",
+      "cache-control": "public, max-age=31536000, immutable",
+    }),
+  );
+  app.get(DASHBOARD_CSS_PATH, (c) =>
+    c.body(DASHBOARD_CSS, 200, {
+      "content-type": "text/css; charset=utf-8",
+      "cache-control": "public, max-age=31536000, immutable",
+    }),
+  );
+
   app.get("/skill.md", (c) =>
-    c.text(skillMd(c.get("origin")), 200, { "content-type": "text/markdown; charset=utf-8" }),
+    c.text(skillMd(c.get("origin")), 200, {
+      "content-type": "text/markdown; charset=utf-8",
+      "cache-control": "public, max-age=300",
+    }),
   );
   app.get("/api.md", (c) =>
-    c.text(apiMd(c.get("origin")), 200, { "content-type": "text/markdown; charset=utf-8" }),
+    c.text(apiMd(c.get("origin")), 200, {
+      "content-type": "text/markdown; charset=utf-8",
+      "cache-control": "public, max-age=300",
+    }),
   );
 
   app.route("/", handleRoutes);
@@ -330,7 +364,7 @@ export function createApp(overrides?: {
     if (name === HOUSE_NAME) await ensureHouseBot(c.get("db"));
     const [handle] = await c
       .get("db")
-      .select()
+      .select({ id: handles.id, name: handles.name, color: handles.color, status: handles.status })
       .from(handles)
       .where(eq(handles.name, name))
       .limit(1);
@@ -346,7 +380,14 @@ export function createApp(overrides?: {
     const shellAssets = c.env?.ASSETS;
     if (shellAssets) {
       const shell = await shellAssets.fetch(new Request(origin + "/profile/"));
-      if (shell.ok) return c.html(profileHead(await shell.text(), handle.name, origin));
+      if (shell.ok) {
+        return c.html(
+          profileHead(await shell.text(), handle.name, origin, {
+            color: handle.color,
+            signedIn: c.get("ownerSignedIn"),
+          }),
+        );
+      }
     }
     const viewer = await viewerHandles(c);
     const ownedId = viewer.some((h) => h.id === handle.id) ? handle.id : null;

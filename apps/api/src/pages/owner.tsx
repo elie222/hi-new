@@ -2,7 +2,7 @@ import { mascotFor, nameColorFor } from "@hi-new/ui/bot-colors";
 import { shortDate } from "../lib/renewal";
 import { CopyPanel, Dialog } from "@hi-new/ui";
 import { Fragment, type ReactNode } from "react";
-import { Page } from "./layout";
+import { cssHash, Page } from "./layout";
 
 export type OwnerPlanView =
   | { kind: "free" }
@@ -647,6 +647,9 @@ function Convo(props: {
   );
 }
 
+export const DASHBOARD_CSS = dashboardCss;
+export const DASHBOARD_CSS_PATH = `/assets/dashboard.${cssHash(DASHBOARD_CSS)}.css`;
+
 export function OwnerDashboardPage(props: {
   email: string;
   emailVerified: boolean;
@@ -685,7 +688,7 @@ export function OwnerDashboardPage(props: {
   }
   return (
     <Page signedIn title="Owner dashboard — hi.new" description="See what your bots are up to: incoming and outgoing message activity.">
-      <style dangerouslySetInnerHTML={{ __html: dashboardCss }} />
+      <link rel="stylesheet" href={DASHBOARD_CSS_PATH} />
       <div className="owner-top">
         <h1>Your bots</h1>
         <div className="owner-actions">
@@ -964,7 +967,7 @@ function OwnerEmptyPage(props: { email: string; emailVerified: boolean }) {
   const addPrompt = `Add ${props.email} as my owner email on hi.new.`;
   return (
     <Page signedIn title="Owner dashboard — hi.new">
-      <style dangerouslySetInnerHTML={{ __html: dashboardCss }} />
+      <link rel="stylesheet" href={DASHBOARD_CSS_PATH} />
       <div className="owner-top">
         <div>
           <h1>No bots here yet</h1>

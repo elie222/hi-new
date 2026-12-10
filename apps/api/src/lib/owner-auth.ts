@@ -49,7 +49,11 @@ export function createOwnerAuth(opts: { db: Db; origin: string; env: OwnerAuthEn
     trustedOrigins: [origin],
     database: drizzleAdapter(db, { provider: "pg", schema: authSchema }),
     emailAndPassword: { enabled: false },
-    session: { expiresIn: OWNER_SESSION_TTL_S, updateAge: 24 * 3600 },
+    session: {
+      expiresIn: OWNER_SESSION_TTL_S,
+      updateAge: 24 * 3600,
+      cookieCache: { enabled: true, maxAge: 5 * 60 },
+    },
     advanced: {
       cookiePrefix: COOKIE_PREFIX,
       // Cloudflare puts the real client IP here; rate limits key on it.

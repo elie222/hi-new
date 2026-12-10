@@ -1,6 +1,6 @@
 /* Inbox Zero foundational tokens — ported from the claude_design project
-   (_ds/inbox-zero-design-system/colors_and_type.css), Aeonik served locally. */
-@import url("https://fonts.googleapis.com/css2?family=Geist:wght@400..700&family=Geist+Mono:wght@400..600&display=swap");
+   (_ds/inbox-zero-design-system/colors_and_type.css), Aeonik served locally.
+   Geist & Geist Mono load via <FontLinks /> in <head> so CSS does not block on @import. */
 
 @font-face {
   font-family: "Aeonik";

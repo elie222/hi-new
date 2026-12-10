@@ -56,10 +56,13 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
       kind = "integration";
       scopes = parseScopes(credential.scopes);
       if (!credential.lastUsedAt || Date.now() - credential.lastUsedAt.getTime() > TOUCH_AFTER_MS) {
-        await db
-          .update(integrationTokens)
-          .set({ lastUsedAt: new Date() })
-          .where(eq(integrationTokens.id, credential.id));
+        c.get("waitUntil")(
+          db
+            .update(integrationTokens)
+            .set({ lastUsedAt: new Date() })
+            .where(eq(integrationTokens.id, credential.id))
+            .catch(() => {}),
+        );
       }
     }
   }
@@ -78,9 +81,11 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   }
   c.set("me", me);
   c.set("auth", { kind, scopes });
-  // Keep last_active_at fresh for the idle-reclaim sweep, without a write per request.
+  // Keep last_active_at fresh for the idle-reclaim sweep, without blocking the response.
   if (Date.now() - me.lastActiveAt.getTime() > TOUCH_AFTER_MS) {
-    await db.update(handles).set({ lastActiveAt: new Date() }).where(eq(handles.id, me.id));
+    c.get("waitUntil")(
+      db.update(handles).set({ lastActiveAt: new Date() }).where(eq(handles.id, me.id)).catch(() => {}),
+    );
   }
   await next();
 });

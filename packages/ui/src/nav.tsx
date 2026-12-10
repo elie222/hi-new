@@ -62,7 +62,7 @@ export const NAV_CSS = `
 // `signedIn` undefined and this script asks the API after load. Server-rendered
 // pages pass a boolean and skip it.
 const OWNER_LINK_SCRIPT =
-  `(function(){function refresh(){fetch("/api/owner/session",{cache:"no-store",credentials:"same-origin"})` +
+  `(function(){function refresh(){fetch("/api/owner/session?hint=1",{cache:"no-store",credentials:"same-origin"})` +
   `.then(function(r){return r.ok?r.json():null})` +
   `.then(function(d){if(!d)return;document.querySelectorAll("[data-owner-link]").forEach(function(a){a.textContent=d.signed_in?"Dashboard":"Sign in"})})` +
   `.catch(function(){})}refresh();addEventListener("pageshow",function(e){if(e.persisted)refresh()})})()`;
@@ -75,7 +75,7 @@ export function Nav(props: { links?: NavLink[]; signedIn?: boolean }) {
     <>
       <nav className="site-nav">
         <a className="wordmark" href="/" aria-label="hi.new home">
-          <img className="wordmark-bot" src="/img/bot-mia-blue-envelope-facing-right-balanced-transparent-v5-76.png" alt="" width="38" height="38" />
+          <img className="wordmark-bot" src="/img/bot-mia-blue-envelope-facing-right-balanced-transparent-v5-76.webp" alt="" width="38" height="38" />
           <span className="wordmark-text"><span>hi</span><span className="dot">.new</span></span>
         </a>
         <div className="nav-links">

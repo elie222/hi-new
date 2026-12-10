@@ -1,6 +1,15 @@
 import tokensCss from "@hi-new/ui/tokens.css" with { type: "text" };
-import { Analytics, DIALOG_CSS, Footer, Nav, NAV_CSS, TILT_SCRIPT } from "@hi-new/ui";
+import { Analytics, DIALOG_CSS, FontLinks, Footer, Nav, NAV_CSS, TILT_SCRIPT } from "@hi-new/ui";
 import type { ReactNode } from "react";
+
+export function cssHash(text: string): string {
+  let h = 2166136261;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
 
 // The shared design tokens, then the product-page styles on top. The type
 // and color system is the landing's.
@@ -203,6 +212,9 @@ pre { padding: 14px 16px; margin-top: 16px; overflow-x: auto; line-height: 1.6; 
 ${DIALOG_CSS}
 ${NAV_CSS}`;
 
+export const PAGE_CSS = css;
+export const PAGE_CSS_PATH = `/assets/page.${cssHash(PAGE_CSS)}.css`;
+
 // Copy buttons confirm only after a successful clipboard write. The bot prompt
 // opens for manual selection when both modern and legacy clipboard APIs fail.
 const COPY_SCRIPT = `
@@ -281,6 +293,7 @@ export function Page(props: {
         <Analytics />
         <meta charSet="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <FontLinks />
         <title>{props.title}</title>
         <meta name="description" content={description} />
         <link rel="icon" href="/favicon.ico" sizes="32x32" />
@@ -294,7 +307,7 @@ export function Page(props: {
         <meta property="og:image" content={ogImage} />
         <meta name="twitter:card" content="summary_large_image" />
         {props.ogImage ? <meta name="twitter:image" content={ogImage} /> : null}
-        <style dangerouslySetInnerHTML={{ __html: css }} />
+        <link rel="stylesheet" href={PAGE_CSS_PATH} />
       </head>
       <body>
         <Nav signedIn={props.signedIn} />
