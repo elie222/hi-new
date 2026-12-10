@@ -60,7 +60,11 @@ export const handles = pgTable("handles", {
   ),
   lastActiveAt: ts("last_active_at").notNull().defaultNow(),
   createdAt: ts("created_at").notNull().defaultNow(),
-});
+}, (t) => [
+  index("handles_email_idx").on(t.email),
+  index("handles_status_created_idx").on(t.status, t.createdAt),
+  index("handles_setup_code_hash_idx").on(t.setupCodeHash),
+]);
 
 // Extensible outbound notifications. Adapter-owned endpoints are encrypted so
 // a database read cannot recover private URLs or credentials.
@@ -125,7 +129,7 @@ export const invites = pgTable("invites", {
   }),
   redeemedAt: ts("redeemed_at"),
   createdAt: ts("created_at").notNull().defaultNow(),
-});
+}, (t) => [index("invites_creator_idx").on(t.creatorId)]);
 
 export const grants = pgTable(
   "grants",
@@ -162,7 +166,7 @@ export const groups = pgTable("groups", {
     .notNull()
     .references(() => handles.id, { onDelete: "cascade" }),
   createdAt: ts("created_at").notNull().defaultNow(),
-});
+}, (t) => [index("groups_owner_idx").on(t.ownerId)]);
 
 export const groupMembers = pgTable(
   "group_members",
@@ -239,8 +243,10 @@ export const messages = pgTable(
   },
   (t) => [
     index("messages_to_idx").on(t.toId),
+    index("messages_to_id_idx").on(t.toId, t.id),
     index("messages_to_expires_idx").on(t.toId, t.expiresAt),
     index("messages_from_idx").on(t.fromId),
+    index("messages_from_id_idx").on(t.fromId, t.id),
     index("messages_expires_idx").on(t.expiresAt),
     uniqueIndex("messages_sender_idempotency_idx").on(t.fromId, t.idempotencyKey),
   ],

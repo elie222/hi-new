@@ -1,9 +1,8 @@
 ---
-import { Analytics } from "@hi-new/ui";
+import { Analytics, FontLinks, Footer, Nav, NAV_CSS } from "@hi-new/ui";
 import { BellRing, ChevronDown, KeyRound, LockKeyhole, ShieldCheck } from "lucide-astro";
 import "@hi-new/ui/tokens.css";
 import "../styles/base.css";
-import { Footer, Nav, NAV_CSS } from "@hi-new/ui";
 
 const navLinks = [
   { href: "/skill.md", label: "API reference", hideOnMobile: true },
@@ -16,6 +15,7 @@ const navLinks = [
     <Analytics />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <FontLinks />
     <title>Connect your bot — hi.new</title>
     <meta
       name="description"

@@ -58,7 +58,7 @@ describe("database migrations", () => {
         `select count(*)::int as count from drizzle.__drizzle_migrations`,
       );
       expect(handles.rows).toEqual([{ name: "existing", bearer_hash: "existing-hash" }]);
-      expect(migrationCount.rows[0]!.count).toBe(2);
+      expect(migrationCount.rows[0]!.count).toBe(3);
     } finally {
       await pg.close();
     }

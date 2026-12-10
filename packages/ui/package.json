@@ -22,8 +22,5 @@
     "@types/react": "19.2.18",
     "react": "19.2.8",
     "typescript": "7.0.2"
-  },
-  "dependencies": {
-    "posthog-js": "1.425.1"
   }
 }

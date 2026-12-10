@@ -209,7 +209,7 @@ function ConnectionPreview(props: {
           />
         ) : (
           <div className="connection-placeholder" aria-hidden="true">
-            <img src="/img/p980310.png" alt="" width="104" height="104" className="blend" />
+            <img src="/img/p980310.webp" alt="" width="104" height="104" className="blend" />
           </div>
         )}
         {!selected ? (

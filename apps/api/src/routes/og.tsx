@@ -7,7 +7,7 @@ import type { Context } from "hono";
 import satori, { init as initYoga } from "satori/standalone";
 import type { AppEnv } from "../context";
 import { handles } from "../db/schema";
-import { COLOR_HEX, effectiveColor, mascotFor, type BotColor } from "@hi-new/ui/bot-colors";
+import { COLOR_HEX, effectiveColor, mascotPngFor, type BotColor } from "@hi-new/ui/bot-colors";
 import { checkName } from "@hi-new/domain";
 
 const WIDTH = 1200;
@@ -155,7 +155,7 @@ export async function renderOgPng(c: Context<AppEnv>, name: string, color?: stri
   const [regular, bold, mascot] = await Promise.all([
     cachedAsset(c, "/fonts/geist-regular.ttf"),
     cachedAsset(c, "/fonts/geist-bold.ttf"),
-    cachedAsset(c, mascotFor(name, color)),
+    cachedAsset(c, mascotPngFor(name, color)),
     ensureEngines(),
   ]);
   const mascotDataUri = `data:image/png;base64,${toBase64(mascot)}`;
@@ -202,9 +202,21 @@ async function renderAndStore(c: Context<AppEnv>, name: string, color: string | 
   return res;
 }
 
-export function warmOgCard(c: Context<AppEnv>, name: string, color: string | null): void {
-  if (!cardCache()) return;
-  c.get("waitUntil")(renderAndStore(c, name, color).catch((err) => console.error("og warm failed", err)));
+export function warmOgCard(
+  c: Context<AppEnv>,
+  name: string,
+  color: string | null,
+  opts?: { force?: boolean },
+): void {
+  const cache = cardCache();
+  if (!cache) return;
+  const req = new Request(cardUrl(c.get("origin"), name));
+  c.get("waitUntil")(
+    (async () => {
+      if (!opts?.force && (await cache.match(req))) return;
+      await renderAndStore(c, name, color);
+    })().catch((err) => console.error("og warm failed", err)),
+  );
 }
 
 export const ogRoutes = new Hono<AppEnv>();

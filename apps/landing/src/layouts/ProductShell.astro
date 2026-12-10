@@ -1,9 +1,8 @@
 ---
-import { Analytics } from "@hi-new/ui";
+import { Analytics, FontLinks, Footer, Nav, NAV_CSS } from "@hi-new/ui";
 import "@hi-new/ui/tokens.css";
 import "../styles/base.css";
 import "../styles/setup.css";
-import { Footer, Nav, NAV_CSS } from "@hi-new/ui";
 
 interface Props {
   title: string;
@@ -18,6 +17,7 @@ const { title, noindex = false } = Astro.props;
     <Analytics />
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <FontLinks />
     <title>{title}</title>
     {noindex ? <meta name="robots" content="noindex" /> : null}
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
