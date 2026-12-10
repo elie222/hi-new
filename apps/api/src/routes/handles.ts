@@ -575,7 +575,7 @@ handleRoutes.patch("/api/handles/me", requireAuth, requireScope("profile:write")
       expected === undefined ? undefined : expected === null ? isNull(handles.publicKey) : eq(handles.publicKey, expected),
     )).returning({ id: handles.id });
     if (!updated) return c.json({ error: "recipient_key_changed" }, 409);
-    if ("color" in updates) warmOgCard(c, me.name, updates.color ?? null);
+    if ("color" in updates) warmOgCard(c, me.name, updates.color ?? null, { force: true });
   }
   if (newEmail) {
     await startVerification(c, me.id, me.name, newEmail);
@@ -664,6 +664,12 @@ handleRoutes.post("/api/setup", async (c) => {
 });
 
 handleRoutes.get("/api/stats/claims", async (c) => {
+  const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default ?? null;
+  const cacheKey = cache ? new Request(`${c.get("origin")}/api/stats/claims`) : null;
+  if (cache && cacheKey) {
+    const cached = await cache.match(cacheKey);
+    if (cached) return cached;
+  }
   const db = c.get("db");
   const [recent, [todayRow]] = await Promise.all([
     db
@@ -679,15 +685,20 @@ handleRoutes.get("/api/stats/claims", async (c) => {
         and(eq(handles.status, "active"), gte(handles.createdAt, sql`date_trunc('day', now())`)),
       ),
   ]);
-  c.header("cache-control", "public, max-age=30");
-  return c.json({
-    today: todayRow?.n ?? 0,
-    recent: recent.map((h) => ({
-      name: h.name,
-      price_usd_per_year: h.tier === "paid" ? priceCentsFor(h.name) / 100 : 0,
-      created_at: h.createdAt,
-    })),
-  });
+  const res = c.json(
+    {
+      today: todayRow?.n ?? 0,
+      recent: recent.map((h) => ({
+        name: h.name,
+        price_usd_per_year: h.tier === "paid" ? priceCentsFor(h.name) / 100 : 0,
+        created_at: h.createdAt,
+      })),
+    },
+    200,
+    { "cache-control": "public, max-age=30" },
+  );
+  if (cache && cacheKey) c.get("waitUntil")(cache.put(cacheKey, res.clone()).catch(() => {}));
+  return res;
 });
 
 handleRoutes.get("/api/handles/:name", async (c) => {

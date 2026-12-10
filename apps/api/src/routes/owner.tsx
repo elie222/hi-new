@@ -218,16 +218,19 @@ export async function ownedHandles(c: Context<AppEnv>, email: string) {
 
 ownerRoutes.on(["GET", "POST"], `${OWNER_AUTH_PATH}/*`, (c) => c.get("ownerAuth").handler(c.req.raw));
 
-// Lets static pages label the nav link from a cheap cookie hint. Profiles can
-// also ask for one handle-specific ownership check, which validates the session.
+// Lets static pages label the nav link from a cheap cookie hint (?hint=1 skips
+// all DB queries). Full callers get validated session + owned handles in one pass.
 ownerRoutes.get("/api/owner/session", async (c) => {
   privatePage(c);
   const signedIn = c.get("ownerSignedIn");
+  if (c.req.query("hint") === "1") return c.json({ signed_in: signedIn });
   const handle = c.req.query("handle")?.toLowerCase();
   const providers = ownerProviders(c.env ?? {});
   if (!signedIn) return c.json({ signed_in: false, bots: [], providers });
-  const owned = await viewerHandles(c);
   const owner = await ownerEmail(c);
+  const owned = owner
+    ? (await ownedHandles(c, owner.email)).map((h) => ({ id: h.id, name: h.name, color: h.color }))
+    : [];
   return c.json({
     signed_in: signedIn,
     bots: owned,
@@ -249,17 +252,29 @@ ownerRoutes.get("/owner", async (c) => {
   }
   if (next) return c.redirect(next, 303);
   const { email } = owner;
-  // Signing in proves control of the mailbox — the same proof /v/:token asks
-  // for — so handles that attached this email but never clicked verify are
-  // verified now (and stop counting down to release).
-  if (owner.verified) {
-    await c
-      .get("db")
-      .update(handles)
-      .set({ emailVerifiedAt: new Date() })
-      .where(and(eq(handles.email, email), isNull(handles.emailVerifiedAt)));
+  // Fetch all active handles for this email in one query; if any were attached
+  // without clicking the verify link, mark them verified in the background since
+  // signing in already proved control of the mailbox.
+  const allForEmail = await c
+    .get("db")
+    .select()
+    .from(handles)
+    .where(and(eq(handles.email, email), eq(handles.status, "active")));
+  if (owner.verified && allForEmail.some((h) => h.emailVerifiedAt === null)) {
+    const now = new Date();
+    for (const h of allForEmail) {
+      if (h.emailVerifiedAt === null) h.emailVerifiedAt = now;
+    }
+    c.get("waitUntil")(
+      c
+        .get("db")
+        .update(handles)
+        .set({ emailVerifiedAt: now })
+        .where(and(eq(handles.email, email), isNull(handles.emailVerifiedAt)))
+        .catch(() => {}),
+    );
   }
-  const owned = await ownedHandles(c, email);
+  const owned = allForEmail.filter((h) => h.emailVerifiedAt !== null);
   const ownedIds = owned.map((handle) => handle.id);
   if (ownedIds.length === 0) {
     return renderPage(c, <OwnerDashboardPage email={email} emailVerified={owner.verified} handles={[]} messages={[]} />);
@@ -286,7 +301,7 @@ ownerRoutes.get("/owner", async (c) => {
       tag: messages.tag,
     })
     .from(messages)
-    .leftJoin(messagePayloads, eq(messagePayloads.messageId, messages.id))
+    .leftJoin(messagePayloads, and(eq(messagePayloads.messageId, messages.id), eq(messages.enc, "none")))
     .where(or(inArray(messages.fromId, ownedIds), inArray(messages.toId, ownedIds)))
     .orderBy(desc(messages.id))
     .limit(100);
@@ -363,11 +378,14 @@ ownerRoutes.get("/owner", async (c) => {
   });
   const sideResults = await side;
   if (openedIds.length > 0) {
-    await c
-      .get("db")
-      .update(messages)
-      .set({ openedAt: new Date() })
-      .where(and(inArray(messages.id, openedIds), isNull(messages.openedAt)));
+    c.get("waitUntil")(
+      c
+        .get("db")
+        .update(messages)
+        .set({ openedAt: new Date() })
+        .where(and(inArray(messages.id, openedIds), isNull(messages.openedAt)))
+        .catch(() => {}),
+    );
   }
 
   return renderPage(

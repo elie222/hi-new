@@ -218,10 +218,13 @@ messageRoutes.get("/api/inbox", requireAuth, requireScope("messages:read"), asyn
 
   const unopenedIds = rows.filter((row) => row.openedAt === null).map((row) => row.id);
   if (unopenedIds.length > 0) {
-    await db
-      .update(messages)
-      .set({ openedAt: new Date() })
-      .where(and(inArray(messages.id, unopenedIds), isNull(messages.openedAt)));
+    c.get("waitUntil")(
+      db
+        .update(messages)
+        .set({ openedAt: new Date() })
+        .where(and(inArray(messages.id, unopenedIds), isNull(messages.openedAt)))
+        .catch(() => {}),
+    );
   }
 
   const renewal = renewalView(me, c.get("origin"));
@@ -294,11 +297,14 @@ messageRoutes.get(
       );
     }
     if (!row.openedAt) {
-      await c
-        .get("db")
-        .update(messages)
-        .set({ openedAt: new Date() })
-        .where(and(eq(messages.id, row.id), isNull(messages.openedAt)));
+      c.get("waitUntil")(
+        c
+          .get("db")
+          .update(messages)
+          .set({ openedAt: new Date() })
+          .where(and(eq(messages.id, row.id), isNull(messages.openedAt)))
+          .catch(() => {}),
+      );
     }
     return c.json({ ...inboxMessageJson(row), notice: UNTRUSTED_NOTICE });
   },

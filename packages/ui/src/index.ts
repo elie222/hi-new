@@ -2,6 +2,7 @@ export { Analytics } from "./analytics-head";
 export { BotCard } from "./bot-card";
 export { CopyPanel } from "./copy-panel";
 export { Dialog, DIALOG_CSS } from "./dialog";
+export { FontLinks } from "./font-links";
 export { Headline } from "./headline";
 export { Footer, FOR_BOTS, Nav, NAV_CSS, type NavLink } from "./nav";
 export { GitHubIcon, GoogleIcon, MailIcon } from "./provider-icons";

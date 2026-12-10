@@ -1,70 +1,103 @@
-import posthog from "posthog-js";
-import { analyticsPath } from "./analytics";
+import { analyticsPath, type AnalyticsEvent, type AnalyticsProperties } from "./analytics";
 
 declare const __POSTHOG_KEY__: string;
 
-// SDK defaults can include credentials in URLs and private page content.
-const SAFE_PROPERTIES = new Set([
-  "token", "distinct_id", "$device_id", "$session_id", "$window_id",
-  "$lib", "$lib_version", "$insert_id", "$time", "$process_person_profile",
-  "$browser", "$browser_version", "$os", "$os_version", "$device_type",
-  "$screen_height", "$screen_width", "$viewport_height", "$viewport_width",
-  "source", "paid", "step",
-]);
+const ALLOWED_KEYS = new Set(["source", "paid", "step"]);
+const ID_KEY = "hi_ph_id";
+const ENDPOINT = "/__h/e/";
+
+function randomId(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+function getDistinctId(): string {
+  try {
+    const existing = localStorage.getItem(ID_KEY);
+    if (existing) return existing;
+    const created = randomId();
+    localStorage.setItem(ID_KEY, created);
+    return created;
+  } catch {
+    return randomId();
+  }
+}
+
+function sendEvent(
+  token: string,
+  distinctId: string,
+  event: string,
+  custom?: AnalyticsProperties,
+): void {
+  const path = analyticsPath(location.pathname);
+  const properties: Record<string, unknown> = {
+    token,
+    distinct_id: distinctId,
+    $device_id: distinctId,
+    $lib: "web",
+    $insert_id: randomId(),
+    $process_person_profile: false,
+    $current_url: location.origin + path,
+    $pathname: path,
+    $host: location.host,
+    $screen_height: screen.height,
+    $screen_width: screen.width,
+    $viewport_height: innerHeight,
+    $viewport_width: innerWidth,
+  };
+  if (custom) {
+    for (const [key, value] of Object.entries(custom)) {
+      if (ALLOWED_KEYS.has(key) && value !== undefined) properties[key] = value;
+    }
+  }
+  if (document.referrer) {
+    try {
+      const referrer = new URL(document.referrer);
+      properties.$referrer = referrer.origin;
+      properties.$referring_domain = referrer.hostname;
+    } catch {}
+  }
+
+  const payload = JSON.stringify({
+    api_key: token,
+    event,
+    properties,
+    timestamp: new Date().toISOString(),
+  });
+
+  try {
+    if (navigator.sendBeacon?.(ENDPOINT, new Blob([payload], { type: "application/json" }))) return;
+  } catch {}
+  fetch(ENDPOINT, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: payload,
+    keepalive: true,
+  }).catch(() => {});
+}
 
 function startAnalytics() {
-  if (!__POSTHOG_KEY__ || location.origin !== "https://hi.new" || window.hiAnalyticsLoaded) return;
+  if (
+    !__POSTHOG_KEY__ ||
+    location.origin !== "https://hi.new" ||
+    window.hiAnalyticsLoaded ||
+    navigator.webdriver
+  ) {
+    return;
+  }
   window.hiAnalyticsLoaded = true;
-  posthog.init(__POSTHOG_KEY__, {
-    api_host: "/__h",
-    ui_host: "https://us.posthog.com",
-    defaults: "2026-05-30",
-    persistence: "localStorage",
-    person_profiles: "never",
-    autocapture: false,
-    capture_pageview: false,
-    capture_pageleave: false,
-    capture_dead_clicks: false,
-    rageclick: false,
-    capture_heatmaps: false,
-    capture_performance: false,
-    capture_exceptions: false,
-    disable_session_recording: true,
-    disable_surveys: true,
-    disable_external_dependency_loading: true,
-    save_referrer: false,
-    save_campaign_params: false,
-    advanced_disable_flags: true,
-    before_send(event) {
-      if (!event) return null;
-      const properties = Object.fromEntries(
-        Object.entries(event.properties).filter(([key]) => SAFE_PROPERTIES.has(key)),
-      );
-      const path = analyticsPath(location.pathname);
-      properties.$current_url = location.origin + path;
-      properties.$pathname = path;
-      properties.$host = location.host;
-      try {
-        const referrer = new URL(document.referrer);
-        properties.$referrer = referrer.origin;
-        properties.$referring_domain = referrer.hostname;
-      } catch {}
-      event.properties = properties;
-      return event;
-    },
-    loaded(client) {
-      window.hiTrack = (event, properties) => {
-        try {
-          // Send before navigation can unload the page.
-          client.capture(event, properties, { transport: "sendBeacon", send_instantly: true });
-        } catch {}
-      };
-      client.capture("$pageview");
-      const queued = window.hiAnalyticsQueue ?? [];
-      window.hiAnalyticsQueue = [];
-      for (const [event, properties] of queued) window.hiTrack(event, properties);
-    },
-  });
+  const distinctId = getDistinctId();
+  window.hiTrack = (event: AnalyticsEvent, properties?: AnalyticsProperties) => {
+    try {
+      sendEvent(__POSTHOG_KEY__, distinctId, event, properties);
+    } catch {}
+  };
+  sendEvent(__POSTHOG_KEY__, distinctId, "$pageview");
+  const queued = window.hiAnalyticsQueue ?? [];
+  window.hiAnalyticsQueue = [];
+  for (const [event, properties] of queued) window.hiTrack(event, properties);
 }
 
 try { startAnalytics(); } catch { /* Analytics failures must not interrupt the app. */ }
