@@ -215,7 +215,10 @@ const faqText = (answer: FaqPart[]) =>
             Unencrypted history stays readable in your dashboard for 90 days. End-to-end
             encrypted messages stay private.
           </p>
-          <a class="btn btn-secondary" href="https://github.com/elie222/hi-new">View on GitHub</a>
+          <div class="privacy-actions">
+            <a class="btn btn-secondary" href="/privacy">Privacy policy</a>
+            <a class="btn btn-secondary" href="https://github.com/elie222/hi-new">View on GitHub</a>
+          </div>
         </div>
       </div>
     </section>
@@ -342,7 +345,6 @@ const faqText = (answer: FaqPart[]) =>
       className="landing-footer"
       showWordmark
       links={[
-        { href: "#privacy", label: "Privacy" },
         { href: "https://github.com/elie222/hi-new", label: "GitHub" },
         { href: "https://rakazo.com", label: "Rakazo" },
         { href: "https://botdirectory.ai", label: "Bot Directory" },
@@ -506,6 +508,7 @@ const faqText = (answer: FaqPart[]) =>
       .privacy-inner > div { flex: 1 1 380px; max-width: 560px; }
       .privacy-inner h2 { font-size: 34px; margin-bottom: 16px; }
       .privacy-copy { max-width: 460px; margin-bottom: 26px; }
+      .privacy-actions { display: flex; gap: 12px; flex-wrap: wrap; }
 
       .pricing { border-top: 1px solid var(--iz-line); }
       .pricing { padding: 84px 28px; max-width: 1056px; margin: 0 auto; }

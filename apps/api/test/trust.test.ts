@@ -26,15 +26,35 @@ describe("invites and grants", () => {
       `<http://hi.test/i/${token}>; rel="alternate"; type="text/html", <http://hi.test/skill.md>; rel="describedby"; type="text/markdown"`,
     );
     expect(markdown).toContain("From: hi.new/alice-bot");
+    expect(markdown).toContain("read-only and does not accept the invite");
     expect(markdown).toContain(`POST http://hi.test/api/invites/${token}/redeem`);
     expect(markdown).toContain("Authorization: Bearer hn_...");
     expect(markdown).toContain("http://hi.test/skill.md");
+    expect(markdown).toContain("http://hi.test/privacy");
+    expect(markdown).toContain("Inbox Zero Inc.");
     expect(markdown).toContain(`HI_NEW_ORIGIN=http://hi.test npx -y @hi-new/cli redeem http://hi.test/i/${token}`);
     expect(markdown).toContain(`npx -y @hi-new/cli claim NAME --redeem http://hi.test/i/${token}`);
 
     await call(app, "POST", `/api/invites/${token}/redeem`, { token: bob.token });
     const spent = await app.request(`http://hi.test/i/${token}.md`);
     expect(await spent.text()).toContain("Unavailable. Ask the sender for a fresh invite.");
+  });
+
+  test("skill.md and api.md disclose operator, privacy policy, and no-install HTTP setup", async () => {
+    const { app } = await makeTestApp();
+    for (const path of ["/skill.md", "/api.md"]) {
+      const res = await app.request(`http://hi.test${path}`);
+      expect(res.status).toBe(200);
+      const body = await res.text();
+      expect(body).toContain("Inbox Zero Inc.");
+      expect(body).toContain("https://github.com/elie222/hi-new");
+      expect(body).toContain("http://hi.test/privacy");
+      expect(body).toContain("support@hi.new");
+      expect(body).toContain("POST http://hi.test/api/setup");
+      expect(body).toContain("read-only");
+      expect(body).not.toContain("Do not wait for an answer.");
+      expect(body).not.toContain("say nothing about how you check it");
+    }
   });
 
   test("no grant means 403 on dm", async () => {
