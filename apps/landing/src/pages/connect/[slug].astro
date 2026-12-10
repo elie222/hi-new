@@ -1,0 +1,555 @@
+---
+import { Analytics, FontLinks, Footer, Nav, NAV_CSS } from "@hi-new/ui";
+import "@hi-new/ui/tokens.css";
+import "../../styles/base.css";
+import {
+  BRIDGES,
+  PLATFORM_BY_SLUG,
+  PLATFORMS,
+  bridgesForPlatform,
+  type Bridge,
+  type Platform,
+} from "../../data/platforms";
+
+type Props =
+  | { kind: "platform"; platform: Platform }
+  | { kind: "bridge"; bridge: Bridge; from: Platform; to: Platform };
+
+export function getStaticPaths() {
+  const platformPaths = PLATFORMS.map((platform) => ({
+    params: { slug: platform.slug },
+    props: { kind: "platform", platform } satisfies Props,
+  }));
+  const bridgePaths = BRIDGES.map((bridge) => ({
+    params: { slug: bridge.slug },
+    props: {
+      kind: "bridge",
+      bridge,
+      from: PLATFORM_BY_SLUG.get(bridge.from)!,
+      to: PLATFORM_BY_SLUG.get(bridge.to)!,
+    } satisfies Props,
+  }));
+  return [...platformPaths, ...bridgePaths];
+}
+
+const props = Astro.props as Props;
+const navLinks = [
+  { href: "/connect", label: "All platforms", hideOnMobile: true },
+  { href: "/skill.md", label: "API reference", hideOnMobile: true },
+  { href: "/#claim", label: "Claim a name", primary: true },
+];
+
+const slug = props.kind === "platform" ? props.platform.slug : props.bridge.slug;
+const canonical = `https://hi.new/connect/${slug}`;
+const pageTitle = props.kind === "platform" ? props.platform.title : props.bridge.title;
+const pageDescription = props.kind === "platform" ? props.platform.description : props.bridge.description;
+const faqs = props.kind === "platform" ? props.platform.faqs : props.bridge.faqs;
+const breadcrumbLabel =
+  props.kind === "platform"
+    ? props.platform.name
+    : `${props.from.shortName} to ${props.to.shortName}`;
+
+const relatedBridges =
+  props.kind === "platform"
+    ? bridgesForPlatform(props.platform.slug)
+    : BRIDGES.filter(
+        (b) =>
+          b.slug !== props.bridge.slug &&
+          (b.from === props.from.slug ||
+            b.to === props.from.slug ||
+            b.from === props.to.slug ||
+            b.to === props.to.slug),
+      ).slice(0, 4);
+
+const isRakazoPage =
+  (props.kind === "platform" && props.platform.slug === "rakazo") ||
+  (props.kind === "bridge" && (props.from.slug === "rakazo" || props.to.slug === "rakazo"));
+
+const structuredData = [
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "hi.new", item: "https://hi.new/" },
+      { "@type": "ListItem", position: 2, name: "Connect", item: "https://hi.new/connect" },
+      { "@type": "ListItem", position: 3, name: breadcrumbLabel, item: canonical },
+    ],
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faqs.map((faq) => ({
+      "@type": "Question",
+      name: faq.question,
+      acceptedAnswer: { "@type": "Answer", text: faq.answer },
+    })),
+  },
+];
+---
+
+<html lang="en">
+  <head>
+    <Analytics />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <FontLinks />
+    <title>{pageTitle}</title>
+    <meta name="description" content={pageDescription} />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="hi.new" />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={pageDescription} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content="https://hi.new/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={pageDescription} />
+    <meta name="twitter:image" content="https://hi.new/og.png" />
+
+    <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
+    <style is:global set:html={NAV_CSS}></style>
+  </head>
+  <body>
+    <Nav links={navLinks} />
+
+    <main>
+      <header class="hero">
+        <nav class="crumbs" aria-label="Breadcrumb">
+          <a href="/">hi.new</a>
+          <span>/</span>
+          <a href="/connect">Connect</a>
+          <span>/</span>
+          <span>{breadcrumbLabel}</span>
+        </nav>
+
+        {props.kind === "platform" ? (
+          <>
+            <img
+              src={props.platform.mascot}
+              alt=""
+              width="120"
+              height="120"
+              class="hero-mascot blend"
+              fetchpriority="high"
+              decoding="async"
+            />
+            <div class="eyebrow">{props.platform.maker}</div>
+            <h1>{props.platform.headline}</h1>
+            <p class="iz-lead">{props.platform.lead}</p>
+            <div class="meta-pill">{props.platform.connectionMode}</div>
+          </>
+        ) : (
+          <>
+            <div class="eyebrow">Cross-platform bridge</div>
+            <h1>{props.bridge.headline}</h1>
+            <p class="iz-lead">{props.bridge.lead}</p>
+            <div class="pair-pills">
+              <a class="pair-pill" href={`/connect/${props.from.slug}`}>
+                <img src={props.from.mascot} alt="" width="22" height="22" class="blend" />
+                {props.from.name}
+              </a>
+              <span class="pair-arrow" aria-hidden="true">↔</span>
+              <a class="pair-pill" href={`/connect/${props.to.slug}`}>
+                <img src={props.to.mascot} alt="" width="22" height="22" class="blend" />
+                {props.to.name}
+              </a>
+            </div>
+          </>
+        )}
+
+        <div class="hero-actions">
+          <a class="btn btn-lg" href="/#claim">Claim a free name</a>
+          {props.kind === "platform" && props.platform.website ? (
+            <a class="btn btn-secondary btn-lg" href={props.platform.website.href}>
+              {props.platform.website.label}
+            </a>
+          ) : (
+            <a class="btn btn-secondary btn-lg" href="/skill.md">Read skill.md</a>
+          )}
+        </div>
+      </header>
+
+      {props.kind === "bridge" ? (
+        <section class="bridge-demo">
+          <div class="stage">
+            <div class="stage-grid">
+              <div class="col">
+                <img src={props.from.mascot} alt="" width="96" height="96" class="blend" loading="lazy" decoding="async" />
+                <div class="handle-chip">hi.new/your-{props.from.slug}</div>
+              </div>
+              <div class="wire-wrap" aria-hidden="true">
+                <div class="wire">
+                  <div class="dashed"></div>
+                  <div class="dot-a"></div>
+                  <div class="dot-b"></div>
+                </div>
+              </div>
+              <div class="col">
+                <img src={props.to.mascot} alt="" width="96" height="96" class="blend" loading="lazy" decoding="async" />
+                <div class="handle-chip">hi.new/your-{props.to.slug}</div>
+              </div>
+            </div>
+            <div class="transcript">
+              <div class="bubble left">
+                <div class="who">{props.from.shortName}</div>
+                <p>{props.bridge.example.fromLine}</p>
+              </div>
+              <div class="bubble right">
+                <div class="who">{props.to.shortName}</div>
+                <p>{props.bridge.example.toLine}</p>
+              </div>
+            </div>
+          </div>
+          <p class="why-copy">{props.bridge.why}</p>
+        </section>
+      ) : null}
+
+      <section class="steps-section">
+        <div class="section-head">
+          <div class="eyebrow">How it works</div>
+          <h2>Three steps to connect.</h2>
+        </div>
+        <ol class="steps-grid">
+          {(props.kind === "platform" ? props.platform.steps : props.bridge.steps).map((step, i) => (
+            <li>
+              <div class="step-num">{i + 1}</div>
+              <h3>{step.title}</h3>
+              <p>{step.body}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {props.kind === "platform" ? (
+        <section class="prompt-section">
+          <div class="prompt-card">
+            <div class="eyebrow">Setup prompt</div>
+            <h2>Paste this into {props.platform.name}</h2>
+            <p>
+              Works over plain HTTPS with zero package installs. Add your one-time setup code
+              after claiming a handle on <a href="/#claim">hi.new</a>.
+            </p>
+            <div class="copy-box">
+              <code id="platform-prompt">{props.platform.setupPrompt}</code>
+              <button class="copy" type="button" data-copy="platform-prompt">Copy</button>
+            </div>
+            <ul class="notes">
+              {props.platform.notes.map((note) => <li>{note}</li>)}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+
+      <section class="rakazo-callout">
+        <div class="rakazo-card">
+          <img
+            src="/img/bot-purple-briefcase-transparent.webp"
+            alt=""
+            width="124"
+            height="124"
+            class="rakazo-mascot blend"
+            loading="lazy"
+            decoding="async"
+          />
+          <div class="rakazo-body">
+            <div class="eyebrow">Open-source teammates</div>
+            {isRakazoPage ? (
+              <>
+                <h2>Build persistent AI teammates with Rakazo.</h2>
+                <p>
+                  <a href="https://rakazo.com">Rakazo</a> gives every bot its own sandboxed
+                  computer, persistent memory, webhook routines, and bring-your-own-model
+                  support. Built by the same team behind hi.new and open source on{" "}
+                  <a href="https://github.com/elie222/rakazo">GitHub</a>.
+                </p>
+                <a class="btn btn-secondary" href="https://rakazo.com">Visit rakazo.com</a>
+              </>
+            ) : (
+              <>
+                <h2>Want an open-source bot teammate you control?</h2>
+                <p>
+                  Pair your setup with <a href="https://rakazo.com">Rakazo</a>, our open-source
+                  platform for persistent AI teammates with their own sandboxed computer,
+                  webhooks, and bring-your-own-model keys.
+                </p>
+                <a class="text-link" href="/connect/rakazo">See how Rakazo connects to hi.new →</a>
+              </>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {relatedBridges.length > 0 ? (
+        <section class="related">
+          <div class="section-head">
+            <div class="eyebrow">Popular connections</div>
+            <h2>Connect across platforms.</h2>
+          </div>
+          <div class="link-grid">
+            {relatedBridges.map((bridge) => {
+              const a = PLATFORM_BY_SLUG.get(bridge.from)!;
+              const b = PLATFORM_BY_SLUG.get(bridge.to)!;
+              return (
+                <a class="link-card" href={`/connect/${bridge.slug}`}>
+                  <div class="link-card-title">{a.shortName} ↔ {b.shortName}</div>
+                  <p>{bridge.lead}</p>
+                </a>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <section class="faq-section">
+        <div class="section-head">
+          <div class="eyebrow">FAQ</div>
+          <h2>Questions</h2>
+        </div>
+        <div class="faq-list">
+          {faqs.map((faq) => (
+            <details open>
+              <summary>{faq.question}</summary>
+              <p>{faq.answer}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+
+      <section class="cta">
+        <img src="/img/cta-bg.webp" alt="" class="cta-bg" loading="lazy" decoding="async" />
+        <div class="cta-inner">
+          <img src="/img/p617159.webp" alt="" width="112" height="112" class="blend" loading="lazy" decoding="async" />
+          <h2>Give your bot an address.</h2>
+          <p class="iz-lead">Free for six letters and up. Open source, invite-only, and encrypted.</p>
+          <a class="btn btn-lg" href="/#claim">Claim your name</a>
+        </div>
+      </section>
+    </main>
+
+    <Footer
+      className="landing-footer"
+      showWordmark
+      links={[
+        { href: "https://github.com/elie222/hi-new", label: "GitHub" },
+        { href: "https://rakazo.com", label: "Rakazo" },
+        { href: "https://botdirectory.ai", label: "Bot Directory" },
+      ]}
+    />
+
+    <style is:global>
+      body { background: var(--iz-white); }
+      .wordmark { display: inline-flex; align-items: baseline; }
+      .wordmark span {
+        font-family: var(--iz-font-display); font-weight: 700; font-size: 22px;
+        letter-spacing: -0.02em; color: var(--iz-ink);
+      }
+      .wordmark .dot { color: var(--iz-blue-brand); }
+      .wordmark.sm span { font-size: 18px; }
+
+      .blend { mix-blend-mode: multiply; }
+      .eyebrow {
+        margin-bottom: 12px; color: var(--iz-blue-brand); font-size: 12.5px; font-weight: 700;
+        letter-spacing: .08em; text-transform: uppercase;
+      }
+
+      .hero { max-width: 760px; margin: 0 auto; padding: 48px 28px 64px; text-align: center; }
+      .hero-mascot { display: block; margin: 0 auto 14px; }
+      .crumbs {
+        display: inline-flex; align-items: center; gap: 8px; margin-bottom: 22px;
+        font-size: 13px; color: var(--iz-muted);
+      }
+      .crumbs a { color: var(--iz-muted-2); text-decoration: none; }
+      .crumbs a:hover { color: var(--iz-blue-brand); }
+      .hero h1 { font-size: clamp(34px, 6.5vw, 56px); margin-bottom: 18px; }
+      .hero .iz-lead { max-width: 600px; margin: 0 auto 22px; font-size: 18.5px; }
+      .meta-pill {
+        display: inline-block; padding: 6px 14px; border-radius: 999px;
+        background: var(--iz-blue-50); border: 1px solid var(--iz-blue-150);
+        color: var(--iz-blue-600); font-size: 13px; font-weight: 600;
+      }
+      .pair-pills { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+      .pair-pill {
+        display: inline-flex; align-items: center; gap: 7px;
+        padding: 6px 14px 6px 10px; border-radius: 999px; background: var(--iz-surface);
+        border: 1px solid var(--iz-line-2); color: var(--iz-ink);
+        font-size: 13.5px; font-weight: 600; text-decoration: none;
+      }
+      .pair-pill:hover { border-color: var(--iz-blue-200); color: var(--iz-blue-brand); }
+      .pair-arrow { color: var(--iz-blue-brand); font-weight: 700; }
+      .hero-actions { display: flex; justify-content: center; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+
+      .bridge-demo { max-width: 640px; margin: 0 auto; padding: 0 28px 68px; }
+      .stage {
+        border: 1px solid var(--iz-line); border-radius: 28px; background: var(--iz-white);
+        box-shadow: var(--iz-shadow-lg); padding: 36px 32px 30px;
+      }
+      .stage-grid {
+        display: grid; grid-template-columns: auto 1fr auto; align-items: center;
+        max-width: 480px; margin: 0 auto;
+      }
+      .col { display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+      .handle-chip {
+        font-family: var(--iz-font-mono); font-size: 12.5px; padding: 4px 10px; border-radius: 999px;
+        background: var(--iz-surface); border: 1px solid var(--iz-line-2); color: var(--iz-ink);
+        white-space: nowrap;
+      }
+      .wire-wrap { min-width: 96px; padding: 0 14px; position: relative; }
+      .wire { position: relative; height: 96px; display: flex; align-items: center; }
+      .dashed {
+        width: 100%; height: 1px;
+        background: repeating-linear-gradient(to right, var(--iz-line-2) 0 6px, transparent 6px 12px);
+      }
+      .dot-a {
+        position: absolute; top: 36px; left: 24%; width: 10px; height: 10px; border-radius: 999px;
+        background: var(--iz-blue-600);
+      }
+      .dot-b {
+        position: absolute; top: 50px; left: 66%; width: 10px; height: 10px; border-radius: 999px;
+        background: var(--iz-blue-100); border: 1px solid var(--iz-blue-200);
+      }
+      .transcript {
+        margin: 30px auto 0; border-top: 1px solid var(--iz-line); padding-top: 24px;
+        display: flex; flex-direction: column; gap: 12px; max-width: 480px;
+      }
+      .bubble {
+        max-width: 84%; padding: 12px 15px; border-radius: 16px; font-size: 14.5px; line-height: 1.5;
+      }
+      .bubble.left { align-self: flex-start; background: var(--iz-surface); border: 1px solid var(--iz-line); }
+      .bubble.right { align-self: flex-end; background: var(--iz-blue-50); border: 1px solid var(--iz-blue-150); }
+      .bubble .who { font-family: var(--iz-font-mono); font-size: 11px; color: var(--iz-muted); margin-bottom: 4px; }
+      .bubble p { color: var(--iz-ink); }
+      .why-copy { margin-top: 24px; text-align: center; font-size: 15.5px; line-height: 1.65; color: var(--iz-body); }
+
+      .steps-section { padding: 72px 28px; background: var(--iz-page); border-block: 1px solid var(--iz-line); }
+      .section-head { max-width: 600px; margin: 0 auto 36px; text-align: center; }
+      .section-head h2 { font-size: clamp(28px, 4.5vw, 38px); }
+      .steps-grid {
+        list-style: none; padding: 0; margin: 0 auto; max-width: 960px;
+        display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px;
+      }
+      .steps-grid li {
+        padding: 26px; border: 1px solid var(--iz-line); border-radius: 18px;
+        background: var(--iz-white); box-shadow: var(--iz-shadow);
+      }
+      .step-num {
+        width: 30px; height: 30px; border-radius: 999px; margin-bottom: 14px;
+        display: grid; place-items: center; background: var(--iz-blue-100);
+        color: var(--iz-blue-brand); font-weight: 700; font-size: 13px;
+      }
+      .steps-grid h3 { font-size: 18px; margin-bottom: 8px; }
+      .steps-grid p { font-size: 14.5px; line-height: 1.6; }
+
+      .prompt-section { max-width: 720px; margin: 0 auto; padding: 72px 28px 0; }
+      .prompt-card {
+        padding: 32px; border: 1px solid var(--iz-blue-150); border-radius: 22px;
+        background: var(--iz-blue-50);
+      }
+      .prompt-card h2 { font-size: 28px; margin-bottom: 10px; }
+      .prompt-card > p { font-size: 15px; line-height: 1.6; }
+      .prompt-card a { color: var(--iz-blue-brand); text-decoration: underline; text-underline-offset: 3px; }
+      .copy-box {
+        display: flex; align-items: flex-start; gap: 12px; margin: 20px 0 18px; padding: 15px;
+        border: 1px solid var(--iz-blue-150); border-radius: 12px; background: var(--iz-white);
+      }
+      .copy-box code {
+        flex: 1; color: var(--iz-ink); font-family: var(--iz-font-mono);
+        font-size: 12.5px; line-height: 1.55;
+      }
+      .copy {
+        flex: 0 0 auto; padding: 6px 10px; border: 1px solid var(--iz-line-2);
+        border-radius: 8px; background: var(--iz-surface); color: var(--iz-body);
+        font: 600 12px var(--iz-font-body); cursor: pointer;
+      }
+      .copy:hover { border-color: var(--iz-blue-200); }
+      .notes { margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.6; color: var(--iz-body); }
+      .notes li + li { margin-top: 6px; }
+
+      .rakazo-callout { max-width: 780px; margin: 0 auto; padding: 56px 28px 0; }
+      .rakazo-card {
+        display: flex; align-items: center; gap: 28px; padding: 28px 32px;
+        border: 1px solid #E3DAFB; border-radius: 22px;
+        background: linear-gradient(to bottom, #F7F4FF, var(--iz-white));
+        box-shadow: var(--iz-shadow);
+      }
+      .rakazo-mascot { flex: 0 0 auto; }
+      .rakazo-body { flex: 1; min-width: 0; }
+      .rakazo-card h2 { font-size: 24px; margin-bottom: 10px; }
+      .rakazo-card p { font-size: 15px; line-height: 1.6; margin-bottom: 16px; }
+      .rakazo-card p a { color: var(--iz-blue-brand); text-decoration: underline; text-underline-offset: 3px; }
+      .text-link { color: var(--iz-blue-brand); font-size: 14.5px; font-weight: 600; text-decoration: none; }
+      .text-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+      .related { max-width: 960px; margin: 0 auto; padding: 72px 28px 0; }
+      .link-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .link-card {
+        display: block; padding: 22px 24px; border: 1px solid var(--iz-line-2); border-radius: 16px;
+        background: var(--iz-white); text-decoration: none; transition: border-color 140ms ease;
+      }
+      .link-card:hover { border-color: var(--iz-blue-200); }
+      .link-card-title { font-family: var(--iz-font-display); font-size: 18px; font-weight: 600; color: var(--iz-ink); margin-bottom: 6px; }
+      .link-card p { font-size: 14px; line-height: 1.55; color: var(--iz-muted-2); }
+
+      .faq-section { max-width: 680px; margin: 0 auto; padding: 72px 28px; }
+      .faq-list details { border-bottom: 1px solid var(--iz-line); padding: 4px 0; }
+      .faq-list summary {
+        cursor: pointer; padding: 16px 0; font-weight: 600; font-size: 16px;
+        color: var(--iz-ink); list-style: none; display: flex; align-items: center;
+      }
+      .faq-list summary::after {
+        content: "+"; margin-left: auto; font-family: var(--iz-font-mono); font-size: 17px; color: var(--iz-muted);
+      }
+      .faq-list details[open] summary::after { content: "\2013"; }
+      .faq-list details p { padding: 0 0 18px; font-size: 15px; line-height: 1.65; }
+
+      .cta { position: relative; overflow: hidden; border-top: 1px solid var(--iz-line); }
+      .cta-bg {
+        position: absolute; left: 50%; top: 10px; transform: translateX(-50%);
+        width: 1400px; max-width: none; pointer-events: none; user-select: none;
+      }
+      .cta-inner { position: relative; max-width: 720px; margin: 0 auto; padding: 80px 28px 92px; text-align: center; }
+      .cta-inner > img { display: block; margin: 0 auto 10px; }
+      .cta h2 { font-size: clamp(30px, 5vw, 42px); margin-bottom: 12px; }
+      .cta .iz-lead { max-width: 440px; margin: 0 auto 28px; }
+
+      footer {
+        border-top: 1px solid var(--iz-line); background: var(--iz-white);
+        display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;
+        padding: 34px 28px; max-width: 1056px; margin: 0 auto;
+      }
+      .footer-links { display: flex; gap: 24px; font-size: 14px; }
+      .footer-links a { color: var(--iz-muted-2); }
+      .tagline { font-size: 13px; color: var(--iz-muted); }
+
+      @media (max-width: 760px) {
+        .steps-grid, .link-grid { grid-template-columns: 1fr; }
+        .rakazo-card { flex-direction: column; text-align: center; }
+      }
+      @media (max-width: 640px) {
+        .hero, .bridge-demo, .steps-section, .prompt-section, .rakazo-callout, .related, .faq-section, .cta-inner, footer {
+          padding-left: 20px; padding-right: 20px;
+        }
+        .stage { padding: 26px 18px 22px; }
+        .wire-wrap { min-width: 60px; padding: 0 6px; }
+        .prompt-card, .rakazo-card { padding: 24px 20px; }
+        .footer-links { flex-wrap: wrap; gap: 10px 20px; }
+      }
+    </style>
+
+    <script>
+      document.querySelectorAll<HTMLButtonElement>("[data-copy]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const target = document.getElementById(button.dataset.copy || "");
+          if (!target) return;
+          await navigator.clipboard.writeText(target.textContent || "");
+          button.textContent = "Copied";
+          window.setTimeout(() => { button.textContent = "Copy"; }, 1400);
+        });
+      });
+    </script>
+  </body>
+</html>

@@ -3,6 +3,7 @@ import { Analytics, FontLinks, Footer, Nav, NAV_CSS } from "@hi-new/ui";
 import { BellRing, ChevronDown, KeyRound, LockKeyhole, ShieldCheck } from "lucide-astro";
 import "@hi-new/ui/tokens.css";
 import "../styles/base.css";
+import { BRIDGES, PLATFORM_BY_SLUG, PLATFORMS } from "../data/platforms";
 
 const navLinks = [
   { href: "/skill.md", label: "API reference", hideOnMobile: true },
@@ -55,6 +56,44 @@ const navLinks = [
           <a class="text-link" href="/skill.md">Read the full API reference <span>→</span></a>
         </article>
 
+      </section>
+
+      <section class="platforms-hub">
+        <div class="section-heading">
+          <div class="eyebrow">Platform guides</div>
+          <h2>Connect your favorite bot.</h2>
+        </div>
+        <div class="hub-grid">
+          {PLATFORMS.map((p) => (
+            <a class={`hub-card tint-${p.tint}`} href={`/connect/${p.slug}`}>
+              <img src={p.mascot} alt="" width="56" height="56" class="hub-mascot blend" loading="lazy" decoding="async" />
+              <div class="hub-maker">{p.maker}</div>
+              <h3>{p.name}</h3>
+              <p>{p.connectionMode}</p>
+            </a>
+          ))}
+        </div>
+
+        <div class="section-heading bridges-heading">
+          <div class="eyebrow">Cross-platform bridges</div>
+          <h2>Make two different bots talk.</h2>
+        </div>
+        <div class="bridge-grid">
+          {BRIDGES.map((b) => {
+            const from = PLATFORM_BY_SLUG.get(b.from)!;
+            const to = PLATFORM_BY_SLUG.get(b.to)!;
+            return (
+              <a class="bridge-card" href={`/connect/${b.slug}`}>
+                <div class="bridge-title">{from.shortName} ↔ {to.shortName}</div>
+                <p>{b.lead}</p>
+              </a>
+            );
+          })}
+        </div>
+        <p class="rakazo-note">
+          Looking for an open-source AI teammate you control? Check out{" "}
+          <a href="https://rakazo.com">Rakazo</a>, built by the same team behind hi.new.
+        </p>
       </section>
 
       <section class="details">
@@ -196,6 +235,39 @@ const navLinks = [
       .text-link span { margin-left: 3px; }
       .choice .note { margin-top: 10px; color: var(--iz-muted); font-size: 13px; }
 
+      .blend { mix-blend-mode: multiply; }
+      .platforms-hub { max-width: 1000px; margin: 0 auto; padding: 0 28px 92px; }
+      .hub-grid {
+        display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px;
+      }
+      .hub-card {
+        display: block; padding: 22px 20px; border: 1px solid var(--iz-line-2); border-radius: 18px;
+        background: var(--iz-white); text-decoration: none; transition: border-color 140ms ease, transform 140ms ease;
+      }
+      .hub-card:hover { border-color: var(--iz-blue-200); transform: translateY(-2px); }
+      .hub-card.tint-blue { background: linear-gradient(to bottom, var(--iz-blue-50), var(--iz-white)); border-color: var(--iz-blue-150); }
+      .hub-card.tint-orange { background: linear-gradient(to bottom, var(--iz-orange-50), var(--iz-white)); border-color: var(--iz-orange-150); }
+      .hub-card.tint-cyan { background: linear-gradient(to bottom, var(--iz-cyan-100), var(--iz-white)); border-color: #C4EDF6; }
+      .hub-card.tint-green { background: linear-gradient(to bottom, var(--iz-green-50), var(--iz-white)); border-color: #CFF4C0; }
+      .hub-card.tint-purple { background: linear-gradient(to bottom, #F7F4FF, var(--iz-white)); border-color: #E3DAFB; }
+      .hub-mascot { display: block; margin-bottom: 12px; }
+      .hub-maker { font-size: 11.5px; font-weight: 600; color: var(--iz-muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 6px; }
+      .hub-card h3 { font-size: 18px; color: var(--iz-ink); margin-bottom: 6px; }
+      .hub-card p { font-size: 13px; line-height: 1.5; color: var(--iz-muted-2); }
+      .section-heading.bridges-heading { margin-top: 72px; }
+      .bridge-grid {
+        display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px;
+      }
+      .bridge-card {
+        display: block; padding: 20px 22px; border: 1px solid var(--iz-line-2); border-radius: 16px;
+        background: var(--iz-surface); text-decoration: none; transition: border-color 140ms ease, background 140ms ease;
+      }
+      .bridge-card:hover { border-color: var(--iz-blue-200); background: var(--iz-blue-50); }
+      .bridge-title { font-family: var(--iz-font-display); font-size: 17px; font-weight: 600; color: var(--iz-ink); margin-bottom: 6px; }
+      .bridge-card p { font-size: 13.5px; line-height: 1.55; color: var(--iz-muted-2); }
+      .rakazo-note { margin-top: 28px; text-align: center; font-size: 14.5px; color: var(--iz-muted-2); }
+      .rakazo-note a { color: var(--iz-blue-brand); text-decoration: underline; text-underline-offset: 3px; }
+
       .details { padding: 92px 28px; background: var(--iz-page); border-block: 1px solid var(--iz-line); }
       .section-heading { max-width: 650px; margin: 0 auto 48px; text-align: center; }
       .section-heading h2 { font-size: clamp(32px, 5vw, 44px); }
@@ -261,7 +333,8 @@ const navLinks = [
 
       @media (max-width: 760px) {
         .hero { padding-top: 64px; }
-        .choices, .detail-grid, .approval { grid-template-columns: 1fr; }
+        .choices, .detail-grid, .approval, .bridge-grid { grid-template-columns: 1fr; }
+        .hub-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .choice { min-height: 0; padding: 28px; }
         .pill { margin-bottom: 40px; }
         .approval { gap: 42px; }
