@@ -293,8 +293,14 @@ describe("MCP", () => {
     const byName = new Map(tools.json.result.tools.map((tool: any) => [tool.name, tool]));
     expect((byName.get("open_message") as any).annotations).toEqual({
       readOnlyHint: true,
+      destructiveHint: false,
       openWorldHint: true,
     });
+    for (const tool of tools.json.result.tools as any[]) {
+      expect(typeof tool.annotations.readOnlyHint).toBe("boolean");
+      expect(typeof tool.annotations.destructiveHint).toBe("boolean");
+      expect(typeof tool.annotations.openWorldHint).toBe("boolean");
+    }
     expect((byName.get("ack_messages") as any).annotations.destructiveHint).toBe(true);
     expect((byName.get("delete_group") as any).annotations.destructiveHint).toBe(true);
   });
