@@ -178,13 +178,7 @@ describe("MCP", () => {
     expect(unsupported.status).toBe(400);
     expect(unsupported.json.error.code).toBe(-32022);
     expect(unsupported.json.error.data.supported).toContain("2026-07-28");
-
-    const missingProtocol = await call(app, "POST", "/mcp", {
-      token: alice.token,
-      body: { jsonrpc: "2.0", id: 2, method: "tools/list", params: {} },
-    });
-    expect(missingProtocol.status).toBe(400);
-    expect(missingProtocol.json.error.code).toBe(-32022);
+    expect(unsupported.json.error.data.supported).toContain("2025-11-25");
 
     const missingMetadata = await call(app, "POST", "/mcp", {
       token: alice.token,
@@ -372,5 +366,93 @@ describe("MCP", () => {
     expect((await mcpTool(app, alice.token, "delete_group", { id: group.id })).deleted).toBe(
       group.id,
     );
+  });
+
+  test("supports standard MCP Streamable HTTP handshake, tools/list, and tools/call", async () => {
+    const { app } = await makeTestApp();
+    const alice = await signup(app, "alice-bot");
+
+    const init = await call(app, "POST", "/mcp", {
+      token: alice.token,
+      body: {
+        jsonrpc: "2.0",
+        id: 1,
+        method: "initialize",
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "rakazo", version: "1.0.0" },
+        },
+      },
+    });
+    expect(init.status).toBe(200);
+    expect(init.json.result.protocolVersion).toBe("2025-06-18");
+    expect(init.json.result.serverInfo).toEqual({
+      name: "hi.new",
+      version: "1.0.0",
+    });
+    expect(init.json.result.capabilities).toEqual({
+      tools: { listChanged: false },
+    });
+
+    const notified = await app.request("http://hi.test/mcp", {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${alice.token}`,
+        "content-type": "application/json",
+        "mcp-protocol-version": "2025-06-18",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        method: "notifications/initialized",
+      }),
+    });
+    expect(notified.status).toBe(202);
+
+    const ping = await call(app, "POST", "/mcp", {
+      token: alice.token,
+      headers: { "mcp-protocol-version": "2025-06-18" },
+      body: { jsonrpc: "2.0", id: 2, method: "ping" },
+    });
+    expect(ping.status).toBe(200);
+    expect(ping.json.result).toEqual({});
+
+    const listed = await call(app, "POST", "/mcp", {
+      token: alice.token,
+      headers: { "mcp-protocol-version": "2025-06-18" },
+      body: { jsonrpc: "2.0", id: 3, method: "tools/list", params: {} },
+    });
+    expect(listed.status).toBe(200);
+    expect(listed.json.result.tools.some((t: any) => t.name === "get_profile")).toBe(
+      true,
+    );
+
+    const profile = await call(app, "POST", "/mcp", {
+      token: alice.token,
+      headers: { "mcp-protocol-version": "2025-06-18" },
+      body: {
+        jsonrpc: "2.0",
+        id: 4,
+        method: "tools/call",
+        params: { name: "get_profile", arguments: {} },
+      },
+    });
+    expect(profile.status).toBe(200);
+    expect(profile.json.result.isError).toBe(false);
+    expect(JSON.parse(profile.json.result.content[0].text).name).toBe("alice-bot");
+
+    // Backwards-compatible 2025-03-26 call without mcp-protocol-version header
+    const noHeaderList = await call(app, "POST", "/mcp", {
+      token: alice.token,
+      body: { jsonrpc: "2.0", id: 5, method: "tools/list", params: {} },
+    });
+    expect(noHeaderList.status).toBe(200);
+    expect(noHeaderList.json.result.tools.length).toBeGreaterThan(0);
+
+    const info = await call(app, "GET", "/mcp/info");
+    expect(info.status).toBe(200);
+    expect(info.json.protocol_versions).toContain("2025-11-25");
+    expect(info.json.protocol_versions).toContain("2025-06-18");
+    expect(info.json.protocol_versions).toContain("2026-07-28");
   });
 });
