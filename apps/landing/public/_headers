@@ -13,3 +13,7 @@
 /.well-known/mcp-registry-auth
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=300
+
+/.well-known/openai-apps-challenge
+  Content-Type: text/plain; charset=utf-8
+  Cache-Control: public, max-age=300
