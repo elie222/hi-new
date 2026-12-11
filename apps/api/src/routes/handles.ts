@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gte, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, sql } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { MAX_FREE_HANDLES_PER_EMAIL, SETUP_CODE_TTL_MS, VERIFY_WINDOW_MS, type AppEnv } from "../context";
 import { emailTokens, handles } from "../db/schema";
@@ -49,13 +49,28 @@ export async function emailHasRoom(db: AppEnv["Variables"]["db"], email: string)
   return (held?.n ?? 0) < MAX_FREE_HANDLES_PER_EMAIL;
 }
 
-async function startVerification(
-  c: Context<AppEnv>,
+// Serialize concurrent free-name claims or email attachments for the same address.
+async function lockFreeEmail(tx: AppEnv["Variables"]["db"], email: string): Promise<void> {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`free-email:${email}`}))`);
+}
+
+async function retireEmailTokens(tx: AppEnv["Variables"]["db"], handleId: number): Promise<void> {
+  await tx
+    .update(emailTokens)
+    .set({ usedAt: new Date() })
+    .where(
+      and(
+        eq(emailTokens.handleId, handleId),
+        inArray(emailTokens.kind, ["verify", "recover"]),
+        isNull(emailTokens.usedAt),
+      ),
+    );
+}
+
+async function createVerificationToken(
+  db: AppEnv["Variables"]["db"],
   handleId: number,
-  name: string,
-  email: string,
-): Promise<void> {
-  const db = c.get("db");
+): Promise<string> {
   const verifyToken = randomToken("hnv");
   await db.insert(emailTokens).values({
     handleId,
@@ -63,8 +78,27 @@ async function startVerification(
     token: await sha256Hex(verifyToken),
     expiresAt: new Date(Date.now() + VERIFY_WINDOW_MS),
   });
+  return verifyToken;
+}
+
+function sendVerificationEmail(
+  c: Context<AppEnv>,
+  name: string,
+  email: string,
+  verifyToken: string,
+): void {
   const mail = verifyEmailText(name, `${c.get("origin")}/v/${verifyToken}`);
   c.get("waitUntil")(c.get("sendEmail")({ to: email, ...mail }));
+}
+
+async function startVerification(
+  c: Context<AppEnv>,
+  handleId: number,
+  name: string,
+  email: string,
+): Promise<void> {
+  const verifyToken = await createVerificationToken(c.get("db"), handleId);
+  sendVerificationEmail(c, name, email, verifyToken);
 }
 
 function validateOptionalColor(value: unknown): { color: BotColor | null } | { error: string } {
@@ -265,23 +299,48 @@ handleRoutes.on("POST", ["/api/handles", "/api/owner/claims"], async (c) => {
     }
     token = suppliedToken || randomToken("hn");
     bearerHash = await sha256Hex(token);
+    let emailLimitHit = false;
     try {
-      const [inserted] = await db
-        .insert(handles)
-        .values({
-          name,
-          email,
-          emailVerifiedAt,
-          publicKey: keyCheck.publicKey,
-          webhookUrl: webhookCheck.webhookUrl,
-          color: colorCheck.color,
-          bearerHash,
-          referredById,
-          tier: paid ? "paid" : "free",
-          status: paid ? "pending" : "active",
-        })
-        .returning({ id: handles.id });
-      handleId = inserted!.id;
+      const inserted = await db.transaction(async (tx) => {
+        const txDb = tx as unknown as AppEnv["Variables"]["db"];
+        if (email && !paid) {
+          await lockFreeEmail(txDb, email);
+          if (!(await emailHasRoom(txDb, email))) {
+            emailLimitHit = true;
+            return null;
+          }
+        }
+        const [row] = await tx
+          .insert(handles)
+          .values({
+            name,
+            email,
+            emailVerifiedAt,
+            publicKey: keyCheck.publicKey,
+            webhookUrl: webhookCheck.webhookUrl,
+            color: colorCheck.color,
+            bearerHash,
+            referredById,
+            tier: paid ? "paid" : "free",
+            status: paid ? "pending" : "active",
+          })
+          .returning({ id: handles.id });
+        return row!;
+      });
+      if (emailLimitHit || !inserted) {
+        return c.json(
+          {
+            error: "email_name_limit",
+            limit: MAX_FREE_HANDLES_PER_EMAIL,
+            claim_without_email: !ownerClaim,
+            hint: ownerClaim
+              ? `This account already holds ${MAX_FREE_HANDLES_PER_EMAIL} free names. Paid names are unlimited.`
+              : `This email already holds ${MAX_FREE_HANDLES_PER_EMAIL} free names. Use another email, or omit email to claim now and attach one within 7 days. Paid names are unlimited.`,
+          },
+          409,
+        );
+      }
+      handleId = inserted.id;
     } catch (err) {
       // 23505 = Postgres unique_violation.
       const code =
@@ -565,20 +624,80 @@ handleRoutes.patch("/api/handles/me", requireAuth, requireScope("profile:write")
     return c.json({ error: "nothing to update: send public_key, webhook_url, color, and/or email" }, 400);
   }
 
+  let verifyTokenToSend: string | null = null;
   if (Object.keys(updates).length > 0) {
     const expected = body.expected_public_key;
     if (expected !== undefined && (updates.publicKey === undefined || (expected !== null && typeof expected !== "string"))) {
       return c.json({ error: "invalid_expected_public_key" }, 400);
     }
-    const [updated] = await db.update(handles).set(updates).where(and(
-      eq(handles.id, me.id),
-      expected === undefined ? undefined : expected === null ? isNull(handles.publicKey) : eq(handles.publicKey, expected),
-    )).returning({ id: handles.id });
-    if (!updated) return c.json({ error: "recipient_key_changed" }, 409);
+    if (newEmail) {
+      const outcome = await db.transaction(async (tx) => {
+        const txDb = tx as unknown as AppEnv["Variables"]["db"];
+        if (me.tier === "free") {
+          await lockFreeEmail(txDb, newEmail!);
+        }
+        const [current] = await tx
+          .select({ id: handles.id, emailVerifiedAt: handles.emailVerifiedAt, tier: handles.tier })
+          .from(handles)
+          .where(eq(handles.id, me.id))
+          .limit(1)
+          .for("update");
+        if (!current) return { kind: "not_found" as const };
+        if (current.emailVerifiedAt) return { kind: "email_locked" as const };
+        if (current.tier === "free" && !(await emailHasRoom(txDb, newEmail!))) {
+          return { kind: "email_name_limit" as const };
+        }
+        const [updated] = await tx
+          .update(handles)
+          .set(updates)
+          .where(
+            and(
+              eq(handles.id, me.id),
+              expected === undefined
+                ? undefined
+                : expected === null
+                  ? isNull(handles.publicKey)
+                  : eq(handles.publicKey, expected),
+            ),
+          )
+          .returning({ id: handles.id });
+        if (!updated) return { kind: "recipient_key_changed" as const };
+        await retireEmailTokens(txDb, me.id);
+        const token = await createVerificationToken(txDb, me.id);
+        return { kind: "ok" as const, token };
+      });
+      if (outcome.kind === "email_locked") {
+        return c.json(
+          {
+            error: "email_locked",
+            hint: `hi.new/${me.name} already has a verified owner email. Only that owner can move it, from ${c.get("origin")}/owner.`,
+          },
+          403,
+        );
+      }
+      if (outcome.kind === "email_name_limit") {
+        return c.json(
+          {
+            error: "email_name_limit",
+            limit: MAX_FREE_HANDLES_PER_EMAIL,
+            hint: `This email already holds ${MAX_FREE_HANDLES_PER_EMAIL} free names. Use another owner email.`,
+          },
+          409,
+        );
+      }
+      if (outcome.kind !== "ok") return c.json({ error: "recipient_key_changed" }, 409);
+      verifyTokenToSend = outcome.token;
+    } else {
+      const [updated] = await db.update(handles).set(updates).where(and(
+        eq(handles.id, me.id),
+        expected === undefined ? undefined : expected === null ? isNull(handles.publicKey) : eq(handles.publicKey, expected),
+      )).returning({ id: handles.id });
+      if (!updated) return c.json({ error: "recipient_key_changed" }, 409);
+    }
     if ("color" in updates) warmOgCard(c, me.name, updates.color ?? null, { force: true });
   }
-  if (newEmail) {
-    await startVerification(c, me.id, me.name, newEmail);
+  if (newEmail && verifyTokenToSend) {
+    sendVerificationEmail(c, me.name, newEmail, verifyTokenToSend);
     return c.json({
       ok: true,
       verify: `A verification link was emailed to ${newEmail}. Click it to secure the name.`,
@@ -595,11 +714,26 @@ handleRoutes.post("/api/handles/me/owner", requireAuth, requireOwner, async (c) 
   const session = await c.get("ownerAuth").api.getSession({ headers: c.req.raw.headers }).catch(() => null);
   const email = session?.user.email?.toLowerCase();
   if (!email || !session?.user.emailVerified) return c.json({ error: "sign_in_required" }, 401);
-  if (me.emailVerifiedAt && me.email !== email) return c.json({ error: "email_locked" }, 403);
-  if (me.email !== email && me.tier === "free" && !(await emailHasRoom(c.get("db"), email))) {
-    return c.json({ error: "email_name_limit", limit: MAX_FREE_HANDLES_PER_EMAIL }, 409);
-  }
-  await c.get("db").update(handles).set({ email, emailVerifiedAt: new Date(), pendingEmail: null }).where(eq(handles.id, me.id));
+  const outcome = await c.get("db").transaction(async (tx) => {
+    const txDb = tx as unknown as AppEnv["Variables"]["db"];
+    if (me.tier === "free") await lockFreeEmail(txDb, email);
+    const [current] = await tx
+      .select({ id: handles.id, email: handles.email, emailVerifiedAt: handles.emailVerifiedAt, tier: handles.tier })
+      .from(handles)
+      .where(eq(handles.id, me.id))
+      .limit(1)
+      .for("update");
+    if (!current) return "not_found" as const;
+    if (current.emailVerifiedAt && current.email !== email) return "email_locked" as const;
+    if (current.email !== email && current.tier === "free" && !(await emailHasRoom(txDb, email))) {
+      return "email_name_limit" as const;
+    }
+    await tx.update(handles).set({ email, emailVerifiedAt: new Date(), pendingEmail: null }).where(eq(handles.id, me.id));
+    await retireEmailTokens(txDb, me.id);
+    return "ok" as const;
+  });
+  if (outcome === "email_locked") return c.json({ error: "email_locked" }, 403);
+  if (outcome === "email_name_limit") return c.json({ error: "email_name_limit", limit: MAX_FREE_HANDLES_PER_EMAIL }, 409);
   return c.json({ ok: true, email, email_verified: true });
 });
 

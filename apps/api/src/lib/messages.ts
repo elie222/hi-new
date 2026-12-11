@@ -1,6 +1,6 @@
 import type { Db } from "../db/client";
 import { handles, messagePayloads, messageTranscripts, messages } from "../db/schema";
-import { and, asc, count, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, ne } from "drizzle-orm";
 import type { SelectResultFields } from "drizzle-orm/query-builders/select.types";
 import { HOUSE_NAME } from "@hi-new/domain";
 
@@ -268,6 +268,7 @@ export async function acknowledgeMessages(
 ) {
   if (recipientIds.length === 0 || messageIds.length === 0) return [];
   return db.transaction(async (tx) => {
+    const now = new Date();
     const ownedMessages = tx
       .select({ id: messages.id })
       .from(messages)
@@ -275,6 +276,8 @@ export async function acknowledgeMessages(
         and(
           inArray(messages.toId, [...recipientIds]),
           inArray(messages.id, [...messageIds]),
+          gt(messages.expiresAt, now),
+          isNull(messages.expiredAt),
         ),
       );
     const deleted = await tx
@@ -284,7 +287,7 @@ export async function acknowledgeMessages(
     if (deleted.length > 0) {
       await tx
         .update(messages)
-        .set({ acknowledgedAt: new Date() })
+        .set({ acknowledgedAt: now })
         .where(inArray(messages.id, deleted.map((row) => row.id)));
     }
     return deleted;
