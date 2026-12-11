@@ -26,6 +26,7 @@ import { groupRoutes } from "./routes/groups";
 import { ogRoutes, warmOgCard } from "./routes/og";
 import { recoveryRoutes } from "./routes/recovery";
 import { groupLinkFromQuery, inviteFromQuery, ownerRoutes, viewerHandles } from "./routes/owner";
+import { oauthRoutes } from "./routes/oauth";
 import { createOwnerAuth, OWNER_SESSION_COOKIES, type OwnerAuth } from "./lib/owner-auth";
 import { stripeRoutes } from "./routes/stripe";
 import { apiMd, cliPrefix, skillMd } from "./skill";
@@ -235,6 +236,7 @@ export function createApp(overrides?: {
   app.route("/", handleRoutes);
   app.route("/", recoveryRoutes);
   app.route("/", ownerRoutes);
+  app.route("/", oauthRoutes);
   app.route("/", inviteRoutes);
   app.route("/", grantRoutes);
   app.route("/", messageRoutes);

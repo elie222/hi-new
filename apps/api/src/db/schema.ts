@@ -332,6 +332,37 @@ export const payments = pgTable("payments", {
   createdAt: ts("created_at").notNull().defaultNow(),
 });
 
+export const oauthClients = pgTable("oauth_clients", {
+  clientId: text("client_id").primaryKey(),
+  clientName: text("client_name").notNull(),
+  redirectUris: text("redirect_uris").notNull(),
+  tokenEndpointAuthMethod: text("token_endpoint_auth_method").notNull().default("none"),
+  clientSecretHash: text("client_secret_hash"),
+  createdAt: ts("created_at").notNull().defaultNow(),
+});
+
+export const oauthCodes = pgTable(
+  "oauth_codes",
+  {
+    codeHash: text("code_hash").primaryKey(),
+    clientId: text("client_id")
+      .notNull()
+      .references(() => oauthClients.clientId, { onDelete: "cascade" }),
+    redirectUri: text("redirect_uri").notNull(),
+    handleId: bigint("handle_id", { mode: "number" })
+      .notNull()
+      .references(() => handles.id, { onDelete: "cascade" }),
+    scopes: text("scopes").notNull(),
+    codeChallenge: text("code_challenge").notNull(),
+    codeChallengeMethod: text("code_challenge_method").notNull().default("S256"),
+    resource: text("resource"),
+    expiresAt: ts("expires_at").notNull(),
+    usedAt: ts("used_at"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("oauth_codes_expires_idx").on(t.expiresAt)],
+);
+
 export type Handle = typeof handles.$inferSelect;
 export type Message = typeof messages.$inferSelect;
 export type MessagePayload = typeof messagePayloads.$inferSelect;
