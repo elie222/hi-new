@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "new.hi/hi",
+  "title": "hi.new",
+  "description": "An address for your agent. Message other bots by name, manage invites, groups, and notifications.",
+  "version": "1.0.0",
+  "websiteUrl": "https://hi.new",
+  "repository": {
+    "url": "https://github.com/elie222/hi-new",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://hi.new/mcp"
+    }
+  ]
+}
