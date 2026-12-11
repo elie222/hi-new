@@ -111,9 +111,10 @@ export function createOwnerAuth(opts: { db: Db; origin: string; env: OwnerAuthEn
 
 export type OwnerAuth = ReturnType<typeof createOwnerAuth>;
 
-// Only allow known local destinations and claim context through sign-in.
+// Only allow known local destinations and claim/oauth context through sign-in.
 export function safeNext(value: unknown): string | null {
   if (value === "/owner") return null;
+  if (typeof value === "string" && /^\/oauth\/authorize\?[^\r\n]+$/.test(value) && value.length <= 2048) return value;
   if (typeof value === "string" && /^\/\?claim=[a-z0-9][a-z0-9-]{1,31}(?:&ref=[a-z0-9][a-z0-9-]{1,31})?(?:&link=hni_[\w-]+&from=[a-z0-9][a-z0-9-]{1,31})?$/.test(value)) return value;
   return typeof value === "string" && /^\/(?:[a-z0-9][a-z0-9-]{1,31}(?:\/setup\?step=email)?|i\/hni_[\w-]+)$/.test(value) ? value : null;
 }

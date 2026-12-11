@@ -31,8 +31,9 @@ function parseScopes(value: string): string[] {
 
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   const header = c.req.header("authorization");
+  const resourceMetadata = `${c.get("origin")}/.well-known/oauth-protected-resource/mcp`;
   if (!header?.startsWith("Bearer ")) {
-    c.header("WWW-Authenticate", 'Bearer realm="hi.new"');
+    c.header("WWW-Authenticate", `Bearer realm="hi.new", resource_metadata="${resourceMetadata}"`);
     return c.json({ error: "missing_bearer", hint: "Authorization: Bearer <token>" }, 401);
   }
   const hash = await sha256Hex(header.slice(7).trim());
@@ -67,7 +68,7 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     }
   }
   if (!me) {
-    c.header("WWW-Authenticate", 'Bearer realm="hi.new", error="invalid_token"');
+    c.header("WWW-Authenticate", `Bearer realm="hi.new", error="invalid_token", resource_metadata="${resourceMetadata}"`);
     return c.json({ error: "invalid_token" }, 401);
   }
   if (me.status !== "active") {
