@@ -416,16 +416,16 @@ const toolDefinitions = [
   },
 ] as const satisfies readonly ToolDefinition[];
 
-export const mcpTools: readonly Tool[] = toolDefinitions.map(
-  ({ request: _request, annotations, ...tool }) => ({
-    ...tool,
-    annotations: {
-      readOnlyHint: annotations?.readOnlyHint ?? false,
-      destructiveHint: annotations?.destructiveHint ?? false,
-      openWorldHint: annotations?.openWorldHint ?? false,
-    },
-  }),
-);
+export const mcpTools: readonly Tool[] = (
+  toolDefinitions as readonly ToolDefinition[]
+).map(({ request: _request, annotations, ...tool }) => ({
+  ...tool,
+  annotations: {
+    readOnlyHint: annotations?.readOnlyHint ?? false,
+    destructiveHint: annotations?.destructiveHint ?? false,
+    openWorldHint: annotations?.openWorldHint ?? false,
+  },
+}));
 const toolsByName = new Map<string, ToolDefinition>(
   toolDefinitions.map((tool): [string, ToolDefinition] => [tool.name, tool]),
 );
