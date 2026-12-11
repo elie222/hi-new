@@ -12,6 +12,7 @@
     "dev:landing": "bun run --cwd apps/landing dev -- --port 4330",
     "test": "bun run test:api && bun run test:cli",
     "test:api": "bun run --cwd apps/api test",
+    "test:tear": "tear test apps/api/test --runs 100",
     "test:coverage": "bun run --cwd apps/api test:coverage",
     "test:cli": "bun run --cwd packages/cli test",
     "typecheck": "bun run --workspaces --if-present typecheck",
@@ -24,6 +25,7 @@
   },
   "packageManager": "bun@1.4.0",
   "devDependencies": {
+    "@anomaly/tear": "0.3.0",
     "@playwright/test": "1.62.1"
   }
 }

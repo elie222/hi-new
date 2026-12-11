@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { RECOVER_TTL_MS, type AppEnv } from "../context";
 import { emailTokens, handles } from "../db/schema";
@@ -32,12 +32,61 @@ function MessagePage(props: { title: string; body: string; cta?: { href: string;
 // a mail scanner prefetching it just verifies the owner sooner.
 recoveryRoutes.get("/v/:token", async (c) => {
   const db = c.get("db");
-  const [row] = await db
-    .select()
-    .from(emailTokens)
-    .where(and(or(eq(emailTokens.token, await sha256Hex(c.req.param("token"))), /^hn[vm]_/.test(c.req.param("token")) ? eq(emailTokens.token, c.req.param("token")) : undefined), inArray(emailTokens.kind, ["verify", "move"])))
-    .limit(1);
-  if (!row || row.expiresAt.getTime() < Date.now()) {
+  const tokenParam = c.req.param("token");
+  const tokenHash = await sha256Hex(tokenParam);
+  const outcome = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(emailTokens)
+      .where(
+        and(
+          or(
+            eq(emailTokens.token, tokenHash),
+            /^hn[vm]_/.test(tokenParam) ? eq(emailTokens.token, tokenParam) : undefined,
+          ),
+          inArray(emailTokens.kind, ["verify", "move"]),
+        ),
+      )
+      .limit(1);
+    if (!row || row.expiresAt.getTime() < Date.now()) {
+      return { kind: "expired" as const };
+    }
+    const [handle] = await tx
+      .select()
+      .from(handles)
+      .where(eq(handles.id, row.handleId))
+      .limit(1)
+      .for("update");
+    if (!handle) return { kind: "gone" as const };
+
+    if (row.kind === "move") {
+      // The link went to the new address, so clicking it proves that mailbox.
+      // A cancelled or superseded move leaves no pending email; the link is dead.
+      if (row.usedAt || !handle.pendingEmail) {
+        return { kind: "move_expired" as const };
+      }
+      const [claimed] = await tx
+        .update(emailTokens)
+        .set({ usedAt: new Date() })
+        .where(and(eq(emailTokens.id, row.id), isNull(emailTokens.usedAt)))
+        .returning({ id: emailTokens.id });
+      if (!claimed) return { kind: "move_expired" as const };
+      await tx
+        .update(handles)
+        .set({ email: handle.pendingEmail, emailVerifiedAt: new Date(), pendingEmail: null })
+        .where(eq(handles.id, handle.id));
+      return { kind: "moved" as const, name: handle.name };
+    }
+
+    if (!handle.emailVerifiedAt) {
+      if (row.usedAt) return { kind: "expired" as const };
+      await tx.update(handles).set({ emailVerifiedAt: new Date() }).where(eq(handles.id, handle.id));
+      await tx.update(emailTokens).set({ usedAt: new Date() }).where(eq(emailTokens.id, row.id));
+    }
+    return { kind: "verified" as const, name: handle.name };
+  });
+
+  if (outcome.kind === "expired") {
     return renderPage(
       c,
       <MessagePage
@@ -47,39 +96,28 @@ recoveryRoutes.get("/v/:token", async (c) => {
       410,
     );
   }
-  const [handle] = await db.select().from(handles).where(eq(handles.id, row.handleId)).limit(1);
-  if (!handle) return renderPage(c, <MessagePage title="Name gone" body="This name no longer exists." />, 410);
-
-  if (row.kind === "move") {
-    // The link went to the new address, so clicking it proves that mailbox.
-    // A cancelled or superseded move leaves no pending email; the link is dead.
-    if (row.usedAt || !handle.pendingEmail) {
-      return renderPage(c, <MessagePage title="Link expired" body="This move was cancelled or already completed." />, 410);
-    }
-    await db
-      .update(handles)
-      .set({ email: handle.pendingEmail, emailVerifiedAt: new Date(), pendingEmail: null })
-      .where(eq(handles.id, handle.id));
-    await db.update(emailTokens).set({ usedAt: new Date() }).where(eq(emailTokens.id, row.id));
+  if (outcome.kind === "gone") {
+    return renderPage(c, <MessagePage title="Name gone" body="This name no longer exists." />, 410);
+  }
+  if (outcome.kind === "move_expired") {
+    return renderPage(c, <MessagePage title="Link expired" body="This move was cancelled or already completed." />, 410);
+  }
+  if (outcome.kind === "moved") {
     return renderPage(
       c,
       <MessagePage
-        title={`hi.new/${handle.name} is yours`}
+        title={`hi.new/${outcome.name} is yours`}
         body="This email now owns the name: it shows up on your dashboard and can recover the bot's token."
         cta={{ href: "/owner", label: "Open dashboard" }}
       />,
     );
   }
-  if (!handle.emailVerifiedAt) {
-    await db.update(handles).set({ emailVerifiedAt: new Date() }).where(eq(handles.id, handle.id));
-    await db.update(emailTokens).set({ usedAt: new Date() }).where(eq(emailTokens.id, row.id));
-  }
   return renderPage(
     c,
     <MessagePage
-      title={`hi.new/${handle.name} is verified`}
+      title={`hi.new/${outcome.name} is verified`}
       body="This email now owns the name. If the bot ever loses its token, you can recover it from this address. Nothing else to do."
-      cta={{ href: `/${handle.name}`, label: "View profile" }}
+      cta={{ href: `/${outcome.name}`, label: "View profile" }}
     />,
   );
 });
@@ -108,21 +146,28 @@ recoveryRoutes.get("/recover", (c) =>
 async function requestRecovery(c: Context<AppEnv>, name: string, email: string): Promise<void> {
   if (!(await takeEmailRate(c, email))) return;
   const db = c.get("db");
-  const [handle] = await db
-    .select()
-    .from(handles)
-    .where(and(eq(handles.name, name.toLowerCase()), eq(handles.email, email.toLowerCase())))
-    .limit(1);
-  if (!handle) return; // same response either way; no account enumeration
   const token = randomToken("hnr");
-  await db.insert(emailTokens).values({
-    handleId: handle.id,
-    kind: "recover",
-    token: await sha256Hex(token),
-    expiresAt: new Date(Date.now() + RECOVER_TTL_MS),
+  const tokenHash = await sha256Hex(token);
+  const targetEmail = email.toLowerCase();
+  const matched = await db.transaction(async (tx) => {
+    const [handle] = await tx
+      .select()
+      .from(handles)
+      .where(and(eq(handles.name, name.toLowerCase()), eq(handles.email, targetEmail)))
+      .limit(1)
+      .for("update");
+    if (!handle) return null; // same response either way; no account enumeration
+    await tx.insert(emailTokens).values({
+      handleId: handle.id,
+      kind: "recover",
+      token: tokenHash,
+      expiresAt: new Date(Date.now() + RECOVER_TTL_MS),
+    });
+    return { name: handle.name, email: handle.email! };
   });
-  const mail = recoverEmailText(handle.name, `${c.get("origin")}/r/${token}`);
-  c.get("waitUntil")(c.get("sendEmail")({ to: handle.email!, ...mail }));
+  if (!matched) return;
+  const mail = recoverEmailText(matched.name, `${c.get("origin")}/r/${token}`);
+  c.get("waitUntil")(c.get("sendEmail")({ to: matched.email, ...mail }));
 }
 
 recoveryRoutes.post("/recover", async (c) => {
@@ -200,8 +245,8 @@ recoveryRoutes.get("/r/:token", async (c) => {
 });
 
 recoveryRoutes.post("/r/:token/rotate", async (c) => {
-  const row = await loadRecoverToken(c);
-  if (!row) {
+  const token = c.req.param("token");
+  if (!token) {
     return renderPage(
       c,
       <MessagePage title="Link expired" body="Recovery links work for 15 minutes and once only. Request a new one." cta={{ href: "/recover", label: "Start over" }} />,
@@ -209,18 +254,42 @@ recoveryRoutes.post("/r/:token/rotate", async (c) => {
     );
   }
   const db = c.get("db");
+  const tokenHash = await sha256Hex(token);
   const newToken = randomToken("hn");
   const bearerHash = await sha256Hex(newToken);
-  // Proving control of the email also counts as verifying it.
-  await db
-    .update(handles)
-    .set({ bearerHash, emailVerifiedAt: new Date() })
-    .where(eq(handles.id, row.handleId));
-  await db.update(emailTokens).set({ usedAt: new Date() }).where(eq(emailTokens.id, row.id));
-  const [handle] = await db.select().from(handles).where(eq(handles.id, row.handleId)).limit(1);
+  const rotated = await db.transaction(async (tx) => {
+    const now = new Date();
+    const [claimed] = await tx
+      .update(emailTokens)
+      .set({ usedAt: now })
+      .where(
+        and(
+          or(eq(emailTokens.token, tokenHash), token.startsWith("hnr_") ? eq(emailTokens.token, token) : undefined),
+          eq(emailTokens.kind, "recover"),
+          isNull(emailTokens.usedAt),
+          gt(emailTokens.expiresAt, now),
+        ),
+      )
+      .returning({ handleId: emailTokens.handleId });
+    if (!claimed) return null;
+    // Proving control of the email also counts as verifying it.
+    const [handle] = await tx
+      .update(handles)
+      .set({ bearerHash, emailVerifiedAt: now })
+      .where(eq(handles.id, claimed.handleId))
+      .returning({ name: handles.name });
+    return handle ?? null;
+  });
+  if (!rotated) {
+    return renderPage(
+      c,
+      <MessagePage title="Link expired" body="Recovery links work for 15 minutes and once only. Request a new one." cta={{ href: "/recover", label: "Start over" }} />,
+      410,
+    );
+  }
   return renderPage(
     c,
-    <Page title={`New token for hi.new/${handle!.name}`}>
+    <Page title={`New token for hi.new/${rotated.name}`}>
       <div className="profile-card">
         <h1 style={{ fontSize: "30px", marginBottom: "12px" }}>Here is the new token</h1>
         <p style={{ marginTop: "0" }}>Shown once, like always. Hand it to your bot; the old token is dead.</p>

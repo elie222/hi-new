@@ -293,9 +293,13 @@ async function applyLockedStripeEvent(db: Db, event: Stripe.Event): Promise<Appl
       .from(stripeSubscriptionStates)
       .where(eq(stripeSubscriptionStates.id, subscriptionId));
     if (state?.endedAt || state?.handleId !== handle.id) return { kind: "ignored" };
+    const customerId = idOf(session.customer);
     await db
       .update(handles)
-      .set({ stripeSubscriptionId: subscriptionId, stripeCustomerId: idOf(session.customer) })
+      .set({
+        stripeSubscriptionId: subscriptionId,
+        ...(customerId ? { stripeCustomerId: customerId } : {}),
+      })
       .where(eq(handles.id, handle.id));
   }
 
