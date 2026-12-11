@@ -2,6 +2,10 @@ User-agent: *
 Allow: /
 Disallow: /api/
 Disallow: /i/
+Disallow: /g/
 Disallow: /buy/
+Disallow: /owner
+Disallow: /recover
+Disallow: /setup
 
 Sitemap: https://hi.new/sitemap.xml

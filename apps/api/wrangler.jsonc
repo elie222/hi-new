@@ -9,7 +9,8 @@
   "placement": { "mode": "smart" },
   "assets": {
     "directory": "../landing/dist",
-    "binding": "ASSETS"
+    "binding": "ASSETS",
+    "html_handling": "drop-trailing-slash"
   },
   // satori's text shaper (harfbuzzjs) locates its wasm via self.location, which
   // workerd lacks; the Worker bundle gets a module-import version instead.
@@ -59,6 +60,7 @@
       "assets": {
         "directory": "../landing/dist",
         "binding": "ASSETS",
+        "html_handling": "drop-trailing-slash",
         "run_worker_first": true
       }
     }

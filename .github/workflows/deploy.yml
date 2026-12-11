@@ -68,3 +68,6 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: bun run --cwd apps/api db:backfill-capabilities
+
+      - name: Notify IndexNow
+        run: bun run scripts/indexnow.ts
