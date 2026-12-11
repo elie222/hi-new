@@ -82,6 +82,7 @@ const toolDefinitions = [
         description: "Legacy unauthenticated webhook URL, or null to clear",
       },
     }),
+    annotations: { destructiveHint: true },
     request: (args) => ({
       method: "PATCH",
       path: "/api/handles/me",
@@ -337,7 +338,7 @@ const toolDefinitions = [
     inputSchema: objectSchema({ id: string("Group id beginning hng_") }, [
       "id",
     ]),
-    annotations: { openWorldHint: true },
+    annotations: { destructiveHint: true, openWorldHint: true },
     request: (args) => ({
       method: "POST",
       path: `/api/groups/${encoded(args.id)}/invites`,
