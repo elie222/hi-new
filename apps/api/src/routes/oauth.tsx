@@ -392,12 +392,23 @@ oauthRoutes.get("/oauth/authorize", async (c) => {
     return c.redirect(`/owner?next=${encodeURIComponent(next)}`, 302);
   }
 
-  const owned = await c
+  // Signing in via Better Auth already proved control of this mailbox; mark any
+  // unverified handles attached to it as verified so OAuth consent lists them immediately.
+  const allForEmail = await c
     .get("db")
-    .select({ id: handles.id, name: handles.name })
+    .select({ id: handles.id, name: handles.name, emailVerifiedAt: handles.emailVerifiedAt })
     .from(handles)
-    .where(and(eq(handles.email, email), isNotNull(handles.emailVerifiedAt), eq(handles.status, "active")))
+    .where(and(eq(handles.email, email), eq(handles.status, "active")))
     .orderBy(desc(handles.id));
+  if (allForEmail.some((h) => h.emailVerifiedAt === null)) {
+    const now = new Date();
+    await c
+      .get("db")
+      .update(handles)
+      .set({ emailVerifiedAt: now })
+      .where(and(eq(handles.email, email), isNull(handles.emailVerifiedAt)));
+  }
+  const owned = allForEmail.map((h) => ({ id: h.id, name: h.name }));
 
   const scopes = resolveScopes(scope || undefined);
   return renderPage(
