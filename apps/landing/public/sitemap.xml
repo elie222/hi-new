@@ -101,6 +101,12 @@
     <priority>0.8</priority>
   </url>
   <url>
+    <loc>https://hi.new/connect/openclaw-to-hermes</loc>
+  </url>
+  <url>
+    <loc>https://hi.new/connect/openclaw-to-grok-bot</loc>
+  </url>
+  <url>
     <loc>https://hi.new/skill.md</loc>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
