@@ -36,7 +36,8 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     c.header("WWW-Authenticate", `Bearer realm="hi.new", resource_metadata="${resourceMetadata}"`);
     return c.json({ error: "missing_bearer", hint: "Authorization: Bearer <token>" }, 401);
   }
-  const hash = await sha256Hex(header.slice(7).trim());
+  const token = header.slice(7).trim();
+  const hash = await sha256Hex(token);
   const db = c.get("db");
   let [me] = await db.select().from(handles).where(eq(handles.bearerHash, hash)).limit(1);
   let kind: "owner" | "integration" = "owner";
@@ -69,7 +70,12 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   }
   if (!me) {
     c.header("WWW-Authenticate", `Bearer realm="hi.new", error="invalid_token", resource_metadata="${resourceMetadata}"`);
-    return c.json({ error: "invalid_token" }, 401);
+    const hint = token.startsWith("hnt_")
+      ? "Reconnect the integration to get a fresh token."
+      : token.startsWith("hn_")
+        ? `Use the newest owner token and restart your bot. Recovery replaces the previous token. Lost it? ${c.get("origin")}/recover`
+        : "Use Authorization: Bearer <token> with the token only, without quotes or a second Bearer prefix.";
+    return c.json({ error: "invalid_token", hint }, 401);
   }
   if (me.status !== "active") {
     return c.json(

@@ -85,6 +85,9 @@ describe("email ownership", () => {
 
     const old = await call(app, "GET", "/api/handles/me", { token: bot.token });
     expect(old.status).toBe(401);
+    expect(old.json.error).toBe("invalid_token");
+    expect(old.json.hint).toContain("newest owner token");
+    expect(old.json.hint).not.toContain(bot.token);
     const fresh = await call(app, "GET", "/api/handles/me", { token: newToken });
     expect(fresh.status).toBe(200);
     expect(fresh.json.email_verified).toBe(true);
