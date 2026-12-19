@@ -23,10 +23,21 @@ test("a verified owner recovers a lost token and the link becomes single-use", a
   await expect(page.getByRole("heading", { name: "Here is the new token" })).toBeVisible();
   const newToken = (await page.locator("pre").textContent())!.trim();
   expect(newToken).toMatch(/^hn_/);
+  const check = page.getByRole("button", { name: "Check token" });
+  await check.click();
+  await expect(page.getByRole("status")).toHaveText(`Token works for hi.new/${name}.`);
   await captureScreenshot(page, testInfo, "55-recovery-new-token");
 
   expect((await request.get("/api/handles/me", { headers: { authorization: `Bearer ${original.token}` } })).status()).toBe(401);
   expect((await request.get("/api/handles/me", { headers: { authorization: `Bearer ${newToken}` } })).status()).toBe(200);
+
+  await page.route("**/api/handles/me", route => route.fulfill({ status: 401 }));
+  await check.click();
+  await expect(page.getByRole("status")).toContainText("Token rejected");
+  await page.route("**/api/handles/me", route => route.abort());
+  await check.click();
+  await expect(page.getByRole("status")).toContainText("Try again before replacing it");
+  await expect(check).toBeEnabled();
 
   await page.goto(recoverPath);
   await expect(page.getByRole("heading", { name: "Link expired" })).toBeVisible();

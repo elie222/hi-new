@@ -1,7 +1,8 @@
-import { and, eq, isNull, or, gt } from "drizzle-orm";
+import { and, eq, isNull, or, gt, lt } from "drizzle-orm";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { AppEnv } from "../context";
-import { handles, integrationTokens } from "../db/schema";
+import { ROTATION_HISTORY_MS, type AppEnv } from "../context";
+import { handles, integrationTokens, rotatedOwnerTokens } from "../db/schema";
 import { sha256Hex } from "./tokens";
 
 const TOUCH_AFTER_MS = 3600 * 1000;
@@ -29,6 +30,29 @@ function parseScopes(value: string): string[] {
   }
 }
 
+async function wasRotated(c: Context<AppEnv>, hash: string): Promise<boolean> {
+  const db = c.get("db");
+  const matches = eq(rotatedOwnerTokens.tokenHash, hash);
+  const recent = gt(rotatedOwnerTokens.rotatedAt, new Date(Date.now() - ROTATION_HISTORY_MS));
+  const [rotation] = await db
+    .select({ lastRejectedAt: rotatedOwnerTokens.lastRejectedAt })
+    .from(rotatedOwnerTokens)
+    .where(and(matches, recent));
+  if (!rotation) return false;
+
+  const cutoff = new Date(Date.now() - TOUCH_AFTER_MS);
+  if (!rotation.lastRejectedAt || rotation.lastRejectedAt < cutoff) {
+    const stale = or(isNull(rotatedOwnerTokens.lastRejectedAt), lt(rotatedOwnerTokens.lastRejectedAt, cutoff));
+    c.get("waitUntil")(
+      db.update(rotatedOwnerTokens)
+        .set({ lastRejectedAt: new Date() })
+        .where(and(matches, stale))
+        .catch(() => {}),
+    );
+  }
+  return true;
+}
+
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   const header = c.req.header("authorization");
   const resourceMetadata = `${c.get("origin")}/.well-known/oauth-protected-resource/mcp`;
@@ -36,7 +60,8 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
     c.header("WWW-Authenticate", `Bearer realm="hi.new", resource_metadata="${resourceMetadata}"`);
     return c.json({ error: "missing_bearer", hint: "Authorization: Bearer <token>" }, 401);
   }
-  const hash = await sha256Hex(header.slice(7).trim());
+  const token = header.slice(7).trim();
+  const hash = await sha256Hex(token);
   const db = c.get("db");
   let [me] = await db.select().from(handles).where(eq(handles.bearerHash, hash)).limit(1);
   let kind: "owner" | "integration" = "owner";
@@ -69,7 +94,28 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   }
   if (!me) {
     c.header("WWW-Authenticate", `Bearer realm="hi.new", error="invalid_token", resource_metadata="${resourceMetadata}"`);
-    return c.json({ error: "invalid_token" }, 401);
+    if (/^hn_(?:[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/.test(token)) {
+      if (await wasRotated(c, hash)) {
+        return c.json({
+          error: "invalid_token",
+          reason: "rotated",
+          hint: "Recovery replaced this token. Use the newest owner token and restart your bot.",
+        }, 401);
+      }
+      return c.json({
+        error: "invalid_token",
+        reason: "unrecognized",
+        hint: `Check the token your bot sends. Lost the latest token? ${c.get("origin")}/recover`,
+      }, 401);
+    }
+    if (token.startsWith("hnt_")) {
+      return c.json({ error: "invalid_token", reason: "inactive_integration", hint: "Reconnect the integration to get a fresh token." }, 401);
+    }
+    return c.json({
+      error: "invalid_token",
+      reason: "malformed",
+      hint: "Copy the full token after Bearer, without quotes or a second Bearer prefix.",
+    }, 401);
   }
   if (me.status !== "active") {
     return c.json(

@@ -58,6 +58,29 @@ describe("owner dashboard", () => {
   const page = async (app: TestApp, path: string, cookie?: string) =>
     (await app.request(`http://hi.test${path}`, cookie ? { headers: { cookie } } : undefined)).text();
 
+  test("only the affected owner sees a recent stale token warning", async () => {
+    const tasks: Promise<unknown>[] = [];
+    const { app, sent } = await makeTestApp({ waitUntil: task => tasks.push(task) });
+    const alice = await signup(app, "alice-bot");
+    await signup(app, "bob-bot");
+    const aliceCookie = await signIn(app, sent, "alice-bot@owners.example");
+    const bobCookie = await signIn(app, sent, "bob-bot@owners.example");
+    await call(app, "POST", "/api/recover", {
+      body: { name: "alice-bot", email: "alice-bot@owners.example" },
+    });
+    const path = linkFrom(sent.at(-1)!.text, "/r/");
+    expect((await app.request(`http://hi.test${path}/rotate`, { method: "POST" })).status).toBe(200);
+    const warning = "An old token was rejected";
+    expect(await page(app, "/owner", aliceCookie)).not.toContain(warning);
+    expect((await call(app, "GET", "/api/inbox", { token: alice.token })).status).toBe(401);
+    await Promise.all(tasks);
+    const dashboard = await page(app, "/owner", aliceCookie);
+    expect(dashboard).toContain(warning);
+    expect(dashboard).not.toContain(alice.token);
+    expect(dashboard).not.toContain(await sha256Hex(alice.token));
+    expect(await page(app, "/owner", bobCookie)).not.toContain(warning);
+  });
+
   test("Message me: a link from my bot, approved by the other owner in one click, opener delivered", async () => {
     const { app, db, sent } = await makeTestApp();
     const alice = await signup(app, "alice-bot");

@@ -13,6 +13,7 @@ export type OwnerHandleView = {
   name: string;
   color: string | null;
   pendingEmail: string | null;
+  lastRejectedAt?: Date | null;
   encrypted: boolean;
   ownerNotifications: boolean;
   transcriptRetentionDays: number;
@@ -849,6 +850,13 @@ export function OwnerDashboardPage(props: {
                   </details>
                 </div>
               </div>
+
+              {handle.lastRejectedAt && (
+                <p className="quiet">
+                  An old token was rejected at <LocalTime value={handle.lastRejectedAt} format="clock" title />.
+                  {" "}Update your bot with the newest token and restart it. <a href="/recover">Lost the token?</a>
+                </p>
+              )}
 
               {convos.length > 0 ? convos : <div className="row quiet">This bot hasn&rsquo;t chatted with anyone yet.</div>}
 

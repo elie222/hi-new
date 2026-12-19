@@ -9,6 +9,7 @@ import {
   MESSAGE_AUDIT_TTL_MS,
   PAID_GRACE_MS,
   PENDING_HANDLE_TTL_MS,
+  ROTATION_HISTORY_MS,
   VERIFY_WINDOW_MS,
 } from "./context";
 import {
@@ -23,6 +24,7 @@ import {
   session as ownerSessions,
   verification as ownerVerifications,
   rateCounters,
+  rotatedOwnerTokens,
 } from "./db/schema";
 
 // Hourly: payloads die at their TTL, while a body-free audit record remains.
@@ -67,6 +69,7 @@ export async function hourlySweep(db: Db, now = new Date()): Promise<void> {
   await db
     .delete(rateCounters)
     .where(lt(rateCounters.windowStart, new Date(now.getTime() - 2 * 86400 * 1000)));
+  await db.delete(rotatedOwnerTokens).where(lt(rotatedOwnerTokens.rotatedAt, new Date(now.getTime() - ROTATION_HISTORY_MS)));
   // Spent or expired magic links.
   await db.delete(emailTokens).where(lt(emailTokens.expiresAt, now));
   await db.delete(groupInvites).where(lt(groupInvites.expiresAt, now));

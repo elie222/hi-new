@@ -1,8 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { eq } from "drizzle-orm";
 import { MAX_FREE_HANDLES_PER_EMAIL } from "../src/context";
-import { handles } from "../src/db/schema";
-import { dailySweep } from "../src/sweeps";
+import { handles, rotatedOwnerTokens } from "../src/db/schema";
+import { dailySweep, hourlySweep } from "../src/sweeps";
 import { call, connect, makeTestApp, signup } from "./helpers";
 
 const DAY = 24 * 3600 * 1000;
@@ -85,9 +85,50 @@ describe("email ownership", () => {
 
     const old = await call(app, "GET", "/api/handles/me", { token: bot.token });
     expect(old.status).toBe(401);
+    expect(old.json.reason).toBe("rotated");
+    expect(old.json.error).toBe("invalid_token");
+    expect(old.json.hint).toContain("newest owner token");
+    expect(old.json.hint).not.toContain(bot.token);
     const fresh = await call(app, "GET", "/api/handles/me", { token: newToken });
     expect(fresh.status).toBe(200);
     expect(fresh.json.email_verified).toBe(true);
+  });
+
+  test("only one outstanding recovery can win and stale credentials never regain access", async () => {
+    const { app, db, sent } = await makeTestApp();
+    const bot = await signup(app, "race-bot");
+    await call(app, "POST", "/api/handles/me/setup-code", { token: bot.token });
+    const integration = await call(app, "POST", "/api/tokens", {
+      token: bot.token, body: { name: "reader", scopes: ["profile:read"] },
+    });
+    sent.length = 0;
+    const recover = () => call(app, "POST", "/api/recover", {
+      body: { name: "race-bot", email: "race-bot@owners.example" },
+    });
+    await recover();
+    await recover();
+    expect(sent).toHaveLength(2);
+    const paths = sent.map(mail => linkFrom(mail.text, "/r/"));
+    const rotate = (path: string) => app.request(`http://hi.test${path}/rotate`, { method: "POST" });
+    const results = await Promise.all(paths.map(rotate));
+    expect(results.map(r => r.status).sort()).toEqual([200, 410]);
+    const html = await results.find(r => r.status === 200)!.text();
+    const token = html.match(/hn_[A-Za-z0-9_-]+/)![0];
+    const check = (token: string) => call(app, "GET", "/api/handles/me", { token });
+    expect((await check(token)).json.setup_pending).toBe(false);
+    expect((await check(integration.json.token)).status).toBe(200);
+    expect((await check(bot.token)).json.reason).toBe("rotated");
+    expect((await check("Bearer " + token)).json.reason).toBe("malformed");
+    expect((await check("hn_" + "z".repeat(32))).json.reason).toBe("unrecognized");
+    expect(await db.select().from(rotatedOwnerTokens)).toHaveLength(1);
+
+    await recover();
+    expect((await rotate(linkFrom(sent.at(-1)!.text, "/r/"))).status).toBe(200);
+    expect((await check(token)).json.reason).toBe("rotated");
+    expect(await db.select().from(rotatedOwnerTokens)).toHaveLength(2);
+    await hourlySweep(db, new Date(Date.now() + 8 * DAY));
+    expect(await db.select().from(rotatedOwnerTokens)).toHaveLength(0);
+    expect((await check(token)).json.reason).toBe("unrecognized");
   });
 
   test(`one email holds at most ${MAX_FREE_HANDLES_PER_EMAIL} free names`, async () => {
