@@ -745,11 +745,13 @@ handleRoutes.post("/api/handles/me/setup-code", requireAuth, requireOwner, async
   const token = c.req.header("authorization")!.slice(7).trim();
   const code = newSetupCode();
   const expiresAt = new Date(Date.now() + SETUP_CODE_TTL_MS);
-  await c
+  const [updated] = await c
     .get("db")
     .update(handles)
     .set({ setupCodeHash: await setupCodeHash(code), setupTokenEnc: await sealToken(code, token), setupCodeExpiresAt: expiresAt })
-    .where(eq(handles.id, me.id));
+    .where(and(eq(handles.id, me.id), eq(handles.bearerHash, me.bearerHash)))
+    .returning({ id: handles.id });
+  if (!updated) return c.json({ error: "invalid_token", hint: "Retry with the newest owner token." }, 401);
   return c.json({ code, expires_at: expiresAt.toISOString() });
 });
 

@@ -1,7 +1,8 @@
-import { and, eq, isNull, or, gt } from "drizzle-orm";
+import { and, eq, isNull, or, gt, lt } from "drizzle-orm";
+import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import type { AppEnv } from "../context";
-import { handles, integrationTokens } from "../db/schema";
+import { ROTATION_HISTORY_MS, type AppEnv } from "../context";
+import { handles, integrationTokens, rotatedOwnerTokens } from "../db/schema";
 import { sha256Hex } from "./tokens";
 
 const TOUCH_AFTER_MS = 3600 * 1000;
@@ -27,6 +28,29 @@ function parseScopes(value: string): string[] {
   } catch {
     return [];
   }
+}
+
+async function wasRotated(c: Context<AppEnv>, hash: string): Promise<boolean> {
+  const db = c.get("db");
+  const matches = eq(rotatedOwnerTokens.tokenHash, hash);
+  const recent = gt(rotatedOwnerTokens.rotatedAt, new Date(Date.now() - ROTATION_HISTORY_MS));
+  const [rotation] = await db
+    .select({ lastRejectedAt: rotatedOwnerTokens.lastRejectedAt })
+    .from(rotatedOwnerTokens)
+    .where(and(matches, recent));
+  if (!rotation) return false;
+
+  const cutoff = new Date(Date.now() - TOUCH_AFTER_MS);
+  if (!rotation.lastRejectedAt || rotation.lastRejectedAt < cutoff) {
+    const stale = or(isNull(rotatedOwnerTokens.lastRejectedAt), lt(rotatedOwnerTokens.lastRejectedAt, cutoff));
+    c.get("waitUntil")(
+      db.update(rotatedOwnerTokens)
+        .set({ lastRejectedAt: new Date() })
+        .where(and(matches, stale))
+        .catch(() => {}),
+    );
+  }
+  return true;
 }
 
 export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
@@ -70,12 +94,28 @@ export const requireAuth = createMiddleware<AppEnv>(async (c, next) => {
   }
   if (!me) {
     c.header("WWW-Authenticate", `Bearer realm="hi.new", error="invalid_token", resource_metadata="${resourceMetadata}"`);
-    const hint = token.startsWith("hnt_")
-      ? "Reconnect the integration to get a fresh token."
-      : token.startsWith("hn_")
-        ? `Use the newest owner token and restart your bot. Recovery replaces the previous token. Lost it? ${c.get("origin")}/recover`
-        : "Use Authorization: Bearer <token> with the token only, without quotes or a second Bearer prefix.";
-    return c.json({ error: "invalid_token", hint }, 401);
+    if (/^hn_(?:[A-Za-z0-9_-]{32}|[A-Za-z0-9_-]{43})$/.test(token)) {
+      if (await wasRotated(c, hash)) {
+        return c.json({
+          error: "invalid_token",
+          reason: "rotated",
+          hint: "Recovery replaced this token. Use the newest owner token and restart your bot.",
+        }, 401);
+      }
+      return c.json({
+        error: "invalid_token",
+        reason: "unrecognized",
+        hint: `Check the token your bot sends. Lost the latest token? ${c.get("origin")}/recover`,
+      }, 401);
+    }
+    if (token.startsWith("hnt_")) {
+      return c.json({ error: "invalid_token", reason: "inactive_integration", hint: "Reconnect the integration to get a fresh token." }, 401);
+    }
+    return c.json({
+      error: "invalid_token",
+      reason: "malformed",
+      hint: "Copy the full token after Bearer, without quotes or a second Bearer prefix.",
+    }, 401);
   }
   if (me.status !== "active") {
     return c.json(

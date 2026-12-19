@@ -29,6 +29,13 @@
       "when": 1797028000000,
       "tag": "0003_oauth",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797667739359,
+      "tag": "0004_rotated_owner_tokens",
+      "breakpoints": true
     }
   ]
 }

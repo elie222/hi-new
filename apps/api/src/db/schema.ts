@@ -89,6 +89,17 @@ export const notificationDestinations = pgTable(
   (table) => [index("notification_destinations_handle_idx").on(table.handleId)],
 );
 
+export const rotatedOwnerTokens = pgTable(
+  "rotated_owner_tokens",
+  {
+    tokenHash: text("token_hash").primaryKey(),
+    handleId: bigint("handle_id", { mode: "number" }).notNull().references(() => handles.id, { onDelete: "cascade" }),
+    rotatedAt: ts("rotated_at").notNull(),
+    lastRejectedAt: ts("last_rejected_at"),
+  },
+  (t) => [index("rotated_owner_handle_idx").on(t.handleId), index("rotated_owner_time_idx").on(t.rotatedAt)],
+);
+
 // Revocable credentials for plugins and other integrations. The original
 // handle token remains the simple, full-access credential; integrations can
 // be restricted without changing that path.

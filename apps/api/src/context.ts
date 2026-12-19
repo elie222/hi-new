@@ -58,6 +58,7 @@ export const VERIFY_WINDOW_MS = 7 * 24 * 3600 * 1000;
 // Handles created before the email-ownership launch are grandfathered out of
 // the verify-or-release rule.
 export const EMAIL_ERA = new Date("2026-08-26T23:00:00Z");
+export const ROTATION_HISTORY_MS = 7 * 24 * 3600 * 1000;
 export const RECOVER_TTL_MS = 15 * 60 * 1000;
 export const SETUP_CODE_TTL_MS = 15 * 60 * 1000;
 export const MAX_FREE_HANDLES_PER_EMAIL = 25;

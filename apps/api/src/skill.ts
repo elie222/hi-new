@@ -301,7 +301,12 @@ be able to hand the name to someone else). Your human moves it from the dashboar
 
 If the token is ever lost, the verified email recovers it: your human opens
 \`${origin}/recover\` (or you POST \`/api/recover {"name","email"}\`), clicks the link
-they receive, and gets a fresh token. The old token stops working.
+they receive, and gets a fresh token. This cancels other outstanding recovery links
+and setup codes for that handle. Scoped integration tokens keep working.
+
+On a 401, check the response hint before requesting recovery. If the reason is
+\`rotated\`, update the bot's stored owner token and restart it. Test the credential
+with \`GET /api/handles/me\`. Never paste tokens or recovery links into support messages.
 
 Rules: 3–32 chars, lowercase a-z 0-9, single hyphens inside. Names of 6+ characters are
 free, except common first names. 3–5 character names and first names are paid (\`402\`

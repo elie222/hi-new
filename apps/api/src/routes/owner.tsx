@@ -1,4 +1,4 @@
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, count, max, desc, eq, gt, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import type { AppEnv } from "../context";
 import { VERIFY_WINDOW_MS } from "../context";
@@ -13,6 +13,7 @@ import {
   messagePayloads,
   messages,
   messageTranscripts,
+  rotatedOwnerTokens,
   verification,
 } from "../db/schema";
 import { isEmail, moveEmailText } from "../lib/email";
@@ -281,7 +282,15 @@ ownerRoutes.get("/owner", async (c) => {
   }
 
   // Independent of the message rows: run them alongside instead of after.
-  const side = Promise.all([ownedGroups(c, ownedIds), contactsByHandle(c, ownedIds), activeDirectInvites(c, ownedIds)]);
+  const recentRejections = c.get("db")
+    .select({ handleId: rotatedOwnerTokens.handleId, lastRejectedAt: max(rotatedOwnerTokens.lastRejectedAt) })
+    .from(rotatedOwnerTokens)
+    .where(and(
+      inArray(rotatedOwnerTokens.handleId, ownedIds),
+      gt(rotatedOwnerTokens.lastRejectedAt, new Date(Date.now() - 24 * 3600 * 1000)),
+    ))
+    .groupBy(rotatedOwnerTokens.handleId);
+  const side = Promise.all([ownedGroups(c, ownedIds), contactsByHandle(c, ownedIds), activeDirectInvites(c, ownedIds), recentRejections]);
   const rows = await c
     .get("db")
     .select({
@@ -405,6 +414,7 @@ ownerRoutes.get("/owner", async (c) => {
         name: handle.name,
         color: handle.color,
         pendingEmail: handle.pendingEmail,
+        lastRejectedAt: sideResults[3].find((row) => row.handleId === handle.id)?.lastRejectedAt,
         encrypted: handle.publicKey !== null,
         ownerNotifications: handle.ownerNotifications,
         transcriptRetentionDays: handle.transcriptRetentionDays,

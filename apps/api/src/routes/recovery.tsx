@@ -1,7 +1,7 @@
 import { and, eq, gt, inArray, isNull, or } from "drizzle-orm";
 import { Hono, type Context } from "hono";
 import { RECOVER_TTL_MS, type AppEnv } from "../context";
-import { emailTokens, handles } from "../db/schema";
+import { emailTokens, handles, rotatedOwnerTokens } from "../db/schema";
 import { recoverEmailText } from "../lib/email";
 import { takeEmailRate } from "../lib/ratelimit";
 import { randomToken, sha256Hex } from "../lib/tokens";
@@ -221,7 +221,7 @@ recoveryRoutes.get("/r/:token", async (c) => {
   if (!row) {
     return renderPage(
       c,
-      <MessagePage title="Link expired" body="Recovery links work for 15 minutes and once only. Request a new one." cta={{ href: "/recover", label: "Start over" }} />,
+      <MessagePage title="Link expired" body="Links expire after 15 minutes or a successful recovery." cta={{ href: "/recover", label: "Start over" }} />,
       410,
     );
   }
@@ -233,8 +233,7 @@ recoveryRoutes.get("/r/:token", async (c) => {
       <div className="profile-card">
         <h1 style={{ fontSize: "30px", marginBottom: "12px" }}>Issue a fresh token?</h1>
         <p style={{ marginTop: "0" }}>
-          This creates a new token for hi.new/{handle!.name} and kills the old one. Your bot
-          will need the new token to keep using the name.
+          This replaces the owner token for hi.new/{handle!.name} and cancels all outstanding recovery links for this handle.
         </p>
         <form method="post" action={`/r/${c.req.param("token")}/rotate`}>
           <button className="btn" type="submit" style={{ marginTop: "18px" }}>Rotate the token</button>
@@ -276,45 +275,45 @@ const checkTokenScript = `
 `;
 
 recoveryRoutes.post("/r/:token/rotate", async (c) => {
-  const token = c.req.param("token");
-  if (!token) {
-    return renderPage(
-      c,
-      <MessagePage title="Link expired" body="Recovery links work for 15 minutes and once only. Request a new one." cta={{ href: "/recover", label: "Start over" }} />,
-      410,
-    );
-  }
-  const db = c.get("db");
-  const tokenHash = await sha256Hex(token);
+  const link = await loadRecoverToken(c);
   const newToken = randomToken("hn");
   const bearerHash = await sha256Hex(newToken);
-  const rotated = await db.transaction(async (tx) => {
+  const rotated = link && await c.get("db").transaction(async (tx) => {
+    // Serialize with other rotations and link issuance before consuming any link.
+    const [handle] = await tx
+      .select({ name: handles.name, bearerHash: handles.bearerHash })
+      .from(handles)
+      .where(eq(handles.id, link.handleId))
+      .for("update");
+    if (!handle) return null;
     const now = new Date();
+    const outstanding = and(eq(emailTokens.handleId, link.handleId), eq(emailTokens.kind, "recover"), isNull(emailTokens.usedAt));
     const [claimed] = await tx
       .update(emailTokens)
       .set({ usedAt: now })
-      .where(
-        and(
-          or(eq(emailTokens.token, tokenHash), token.startsWith("hnr_") ? eq(emailTokens.token, token) : undefined),
-          eq(emailTokens.kind, "recover"),
-          isNull(emailTokens.usedAt),
-          gt(emailTokens.expiresAt, now),
-        ),
-      )
-      .returning({ handleId: emailTokens.handleId });
+      .where(and(outstanding, eq(emailTokens.id, link.id), gt(emailTokens.expiresAt, now)))
+      .returning({ id: emailTokens.id });
     if (!claimed) return null;
-    // Proving control of the email also counts as verifying it.
-    const [handle] = await tx
-      .update(handles)
-      .set({ bearerHash, emailVerifiedAt: now })
-      .where(eq(handles.id, claimed.handleId))
-      .returning({ name: handles.name });
-    return handle ?? null;
+    await tx.update(emailTokens).set({ usedAt: now }).where(outstanding);
+    await tx.insert(rotatedOwnerTokens)
+      .values({ handleId: link.handleId, tokenHash: handle.bearerHash, rotatedAt: now })
+      .onConflictDoUpdate({
+        target: rotatedOwnerTokens.tokenHash,
+        set: { handleId: link.handleId, rotatedAt: now, lastRejectedAt: null },
+      });
+    await tx.update(handles).set({
+      bearerHash,
+      emailVerifiedAt: now,
+      setupCodeHash: null,
+      setupTokenEnc: null,
+      setupCodeExpiresAt: null,
+    }).where(eq(handles.id, link.handleId));
+    return handle;
   });
   if (!rotated) {
     return renderPage(
       c,
-      <MessagePage title="Link expired" body="Recovery links work for 15 minutes and once only. Request a new one." cta={{ href: "/recover", label: "Start over" }} />,
+      <MessagePage title="Link expired" body="Links expire after 15 minutes or a successful recovery." cta={{ href: "/recover", label: "Start over" }} />,
       410,
     );
   }
