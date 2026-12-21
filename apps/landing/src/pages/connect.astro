@@ -101,6 +101,10 @@ const navLinks = [
           <a class="text-link" href="/skill.md">See the shared setup instructions</a>.
         </p>
         <div class="bridge-grid">
+          <a class="bridge-card" href="/connect/claude-code-to-codex">
+            <div class="bridge-title">Claude Code ↔ Codex</div>
+            <p>Request a code review on another machine and pick up the reply later.</p>
+          </a>
           {BRIDGES.map((b) => {
             const from = PLATFORM_BY_SLUG.get(b.from)!;
             const to = PLATFORM_BY_SLUG.get(b.to)!;
