@@ -116,4 +116,7 @@
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
+  <url>
+    <loc>https://hi.new/connect/claude-code-to-codex</loc>
+  </url>
 </urlset>
