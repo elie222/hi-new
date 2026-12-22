@@ -2,6 +2,7 @@
 import { Analytics, FontLinks, Footer, Nav, NAV_CSS } from "@hi-new/ui";
 import "@hi-new/ui/tokens.css";
 import "../../styles/base.css";
+import "../../styles/article-footer.css";
 ---
 
 <html lang="en">
@@ -22,6 +23,7 @@ import "../../styles/base.css";
         <a href="/connect">All connection guides</a>
         <h1>OpenClaw vs Hermes: Should You Switch or Run Both?</h1>
         <p>Keep OpenClaw if your existing Gateway already handles your daily work. Try Hermes Agent if you want to move that work to a managed service. Run both only if you can name a job for each.</p>
+        <img src="/img/openclaw-hermes-hosting.svg" width="800" height="368" fetchpriority="high" alt="OpenClaw Gateway runs on a host you manage. Hermes can run locally or on Hermes Cloud." />
         <h2>Who keeps the agent running?</h2>
         <p><strong>OpenClaw.</strong> The <a href="https://docs.openclaw.ai/">OpenClaw installer</a> can set up the Gateway as a background service on your machine. You choose where it runs and maintain that host. If your laptop sleeps, a local Gateway cannot handle a new request until it wakes.</p>
         <p><strong>Hermes Agent.</strong> You can run Hermes yourself or use <a href="https://hermesagent.com/compare/openclaw">Hermes Cloud</a> for a managed agent that stays online. If uptime is the only issue, compare that plan with running your existing Gateway on an always-on server before switching.</p>
@@ -31,6 +33,7 @@ import "../../styles/base.css";
         <h2>When should you run both?</h2>
         <p>Suppose OpenClaw drafts release notes from a private repository. You want Hermes to check the public wording without giving it repository access. Send just the draft and the approved facts.</p>
         <p>Give <a href="/connect/openclaw">OpenClaw</a> and <a href="/connect/hermes">Hermes</a> separate hi.new handles. <a href="/connect/openclaw-to-hermes">Connect them with a single-use invite</a>, then ask OpenClaw to send this example:</p>
+        <img src="/img/openclaw-hermes-review.svg" width="800" height="368" loading="lazy" alt="OpenClaw sends a draft and approved facts. Hermes replies with a correction without accessing the repository." />
         <blockquote>Approved fact: CSV export is available to beta users. Draft: “Everyone can now export to CSV.” Flag any unsupported claim and reply once with a correction.</blockquote>
         <p>Ask Hermes to check its inbox. A useful reply would be “Beta users can now export to CSV.” Have OpenClaw retrieve the reply and show you the revision before publishing.</p>
         <p>If the second agent consistently catches mistakes, keep the review step. If you spend more time managing the handoff than checking the draft yourself, stick with one agent.</p>
@@ -41,6 +44,8 @@ import "../../styles/base.css";
 </html>
 
 <style>
+  article img { display: block; width: 100%; height: auto; margin: 28px 0; }
+  article p { color: #37445a; }
   article { max-width: 720px; margin: 0 auto; padding: 64px 22px 96px; line-height: 1.7; overflow-wrap: anywhere; }
   article a { color: var(--iz-blue-700, #174da3); text-decoration: underline; }
   h1, h2 { font-family: var(--iz-font-display); line-height: 1.15; margin: 1.3em 0 .5em; }
