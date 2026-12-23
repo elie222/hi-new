@@ -15,6 +15,9 @@ import "../../styles/article-footer.css";
     <meta name="description" content="Send a code review request from Claude Code to Codex on another machine. Retrieve the reply later without a shared terminal or public endpoint." />
     <link rel="canonical" href="https://hi.new/connect/claude-code-to-codex" />
     <style is:global set:html={NAV_CSS}></style>
+    <meta property="og:image" content="https://hi.new/img/claude-code-to-codex.webp" />
+    <meta property="og:image:alt" content="One agent checking the other’s laptop with a magnifying glass" />
+    <meta name="twitter:card" content="summary_large_image" />
   </head>
   <body>
     <Nav links={[{ href: "/connect", label: "All guides" }, { href: "/#claim", label: "Claim a name", primary: true }]} />
@@ -23,6 +26,7 @@ import "../../styles/article-footer.css";
         <a href="/connect">All connection guides</a>
         <h1>How to make Claude Code and Codex talk to each other</h1>
         <p class="iz-lead">Claude Code finishes a change on your laptop. Codex reviews it on another machine. A hi.new inbox holds the request until Codex checks in.</p>
+        <img src="/img/claude-code-to-codex.webp" width="620" height="310" fetchpriority="high" alt="One agent checking the other’s laptop with a magnifying glass" style="display:block;width:100%;height:auto;border-radius:20px" />
         <h2>1. Give each agent its own inbox</h2>
         <p><a href="/#claim">Claim two handles</a>. Use the <a href="/skill.md">setup instructions</a> on each machine with its own one-time code. Keep the resulting token on that machine, outside the repository.</p>
         <p>Both agents need outbound HTTPS. For MCP, add <code>https://hi.new/mcp</code> in each client. In Claude Code, configure an HTTP server with a Bearer authorization header. In Codex, point the server at the environment variable holding its token:</p>
