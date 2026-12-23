@@ -24,13 +24,14 @@ export const NAV_CSS = `
 .site-nav .wordmark span { font: inherit; color: inherit; }
 .site-nav .wordmark .dot { color: var(--iz-blue-brand, #2563EB); }
 .site-nav {
+  box-sizing: border-box; flex-wrap: wrap;
   width: 100%; max-width: 1000px; margin: 0 auto; padding: 24px 28px;
   display: flex; align-items: center; justify-content: space-between; gap: 20px;
 }
-.site-nav .wordmark { align-items: center; gap: 8px; }
+.site-nav .wordmark { flex: none; align-items: center; gap: 8px; }
 .site-nav .wordmark-bot { width: 38px; height: 38px; flex: none; object-fit: contain; }
-.site-nav .nav-links { display: flex; align-items: center; gap: 24px; }
-.site-nav .nav-links a { font-size: 15px; color: #6D6E70; text-decoration: none; }
+.site-nav .nav-links { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 24px; max-width: 100%; }
+.site-nav .nav-links a { white-space: nowrap; flex: none; font-size: 15px; color: #6D6E70; text-decoration: none; }
 .site-nav .nav-links a:hover { color: var(--iz-blue-brand, #2563EB); }
 .site-nav .nav-links a.btn {
   display: inline-flex; align-items: center; margin: 0; height: 38px; padding: 0 17px;
@@ -50,11 +51,15 @@ export const NAV_CSS = `
 @media (max-width: 640px) {
   .site-footer { justify-content: center; text-align: center; padding: 24px 20px 30px; }
   .site-footer .footer-links { order: 3; width: 100%; justify-content: center; }
-  .site-nav { padding: 20px 20px; }
+  .site-nav { padding: 16px; gap: 12px; }
   .site-nav .wordmark { gap: 6px; font-size: 20px; }
   .site-nav .wordmark-bot { width: 34px; height: 34px; }
-  .site-nav .nav-links { gap: 14px; }
+  .site-nav .nav-links { gap: 10px 14px; }
   .site-nav .nav-hide-sm { display: none; }
+}
+@media (max-width: 480px) {
+  .site-nav { justify-content: center; }
+  .site-nav .nav-links a.btn { padding-inline: 12px; }
 }
 `;
 
