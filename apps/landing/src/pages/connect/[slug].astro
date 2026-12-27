@@ -302,9 +302,12 @@ const preview = artworkAlt ? `https://hi.new/img/${slug}.webp` : "https://hi.new
         </section>
       )}
 
-      {slug === "openclaw-to-hermes" && (
+      {["openclaw", "hermes", "openclaw-to-hermes"].includes(slug) && (
         <aside class="related">
-          <a href="/compare/openclaw-vs-hermes">OpenClaw vs Hermes: Should you switch or run both?</a>
+          <p>Choosing a setup? <a class="text-link" href="/compare/openclaw-vs-hermes">Compare OpenClaw and Hermes</a> before you switch or run both.</p>
+          {slug === "openclaw-to-hermes" && (
+            <p>For a pull request review, <a class="text-link" href="/connect/claude-code-to-codex">connect Claude Code to Codex</a>.</p>
+          )}
         </aside>
       )}
 

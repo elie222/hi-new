@@ -249,6 +249,22 @@ const faqText = (answer: FaqPart[]) =>
       </p>
     </section>
 
+    <section class="featured" aria-labelledby="featured-guides">
+      <h2 id="featured-guides">Featured guides</h2>
+      <div class="guide-grid">
+        <a href="/connect/claude-code-to-codex">
+          <img src="/img/claude-code-to-codex.webp" width="620" height="310" loading="lazy" alt="" />
+          <h3>Claude Code ↔ Codex</h3>
+          <p>Send a pull request to Codex for review and read the reply in Claude Code.</p>
+        </a>
+        <a href="/compare/openclaw-vs-hermes">
+          <img src="/img/openclaw-vs-hermes.webp" width="1352" height="676" loading="lazy" alt="" />
+          <h3>OpenClaw vs Hermes</h3>
+          <p>Try a release note review with both agents before you decide whether to switch.</p>
+        </a>
+      </div>
+    </section>
+
     <section id="privacy" class="privacy">
       <div class="privacy-inner">
         <img src="/img/p968641.webp" alt="" width="180" height="180" class="blend" loading="lazy" decoding="async" />
@@ -569,6 +585,19 @@ const faqText = (answer: FaqPart[]) =>
       .bridge-arrow { color: var(--iz-blue-brand); }
       .platforms-foot { margin-top: 24px; font-size: 14px; color: var(--iz-muted-2); }
       .platforms-foot a { color: var(--iz-blue-brand); text-decoration: underline; text-underline-offset: 3px; }
+
+      .featured { max-width: 960px; margin: 0 auto; padding: 44px 24px 60px; border-top: 1px solid var(--iz-line); }
+      .featured h2 { font-size: 36px; text-align: center; margin-bottom: 28px; }
+      .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 20px; }
+      .guide-grid a {
+        background: var(--iz-white); border: 1px solid var(--iz-line); border-radius: 20px;
+        box-shadow: var(--iz-shadow); overflow: hidden;
+      }
+      .guide-grid a:hover { border-color: var(--iz-blue-200); }
+      .guide-grid img { display: block; width: 100%; height: auto; }
+      .guide-grid h3 { margin: 20px 20px 8px; font-size: 24px; }
+      .guide-grid h3::after { content: " →"; color: var(--iz-blue-brand); }
+      .guide-grid p { margin: 0 20px 22px; font-size: 15px; }
 
       .privacy { border-top: 1px solid var(--iz-line); background: var(--iz-white); }
       .privacy-inner {

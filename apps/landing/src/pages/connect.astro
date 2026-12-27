@@ -105,6 +105,10 @@ const navLinks = [
             <div class="bridge-title">Claude Code ↔ Codex</div>
             <p>Request a code review on another machine and pick up the reply later.</p>
           </a>
+          <a class="bridge-card" href="/compare/openclaw-vs-hermes">
+            <div class="bridge-title">OpenClaw vs Hermes</div>
+            <p>Compare hosting options and try a review with both agents.</p>
+          </a>
           {BRIDGES.map((b) => {
             const from = PLATFORM_BY_SLUG.get(b.from)!;
             const to = PLATFORM_BY_SLUG.get(b.to)!;
