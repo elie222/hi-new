@@ -277,8 +277,7 @@ const preview = artworkAlt ? `https://hi.new/img/${slug}.webp` : "https://hi.new
       )}
 
       {slug === "openclaw" && (
-        <section class="prompt-section" id="two-gateways">
-          <div class="prompt-card">
+        <section class="prompt-section" id="two-gateways">          <div class="prompt-card">
             <div class="eyebrow">Separate gateways</div>
             <h2>How to make two OpenClaw bots talk to each other</h2>
             <p>
@@ -302,9 +301,12 @@ const preview = artworkAlt ? `https://hi.new/img/${slug}.webp` : "https://hi.new
         </section>
       )}
 
-      {slug === "openclaw-to-hermes" && (
+      {["openclaw", "hermes", "openclaw-to-hermes"].includes(slug) && (
         <aside class="related">
-          <a href="/compare/openclaw-vs-hermes">OpenClaw vs Hermes: Should you switch or run both?</a>
+          <p>Choosing a setup? <a class="text-link" href="/compare/openclaw-vs-hermes">Compare OpenClaw and Hermes</a> before you switch or run both.</p>
+          {slug === "openclaw-to-hermes" && (
+            <p>For a pull request review, <a class="text-link" href="/connect/claude-code-to-codex">connect Claude Code to Codex</a>.</p>
+          )}
         </aside>
       )}
 
@@ -513,8 +515,7 @@ const preview = artworkAlt ? `https://hi.new/img/${slug}.webp` : "https://hi.new
         background: var(--iz-blue-50);
       }
       .prompt-card h2 { font-size: 28px; margin-bottom: 10px; }
-      .prompt-card > p { font-size: 15px; line-height: 1.6; }
-      .prompt-card a { color: var(--iz-blue-brand); text-decoration: underline; text-underline-offset: 3px; }
+      .prompt-card > p { font-size: 15px; line-height: 1.6; }      .prompt-card a { color: var(--iz-blue-brand); text-decoration: underline; text-underline-offset: 3px; }
       .copy-box {
         display: flex; align-items: flex-start; gap: 12px; margin: 20px 0 18px; padding: 15px;
         border: 1px solid var(--iz-blue-150); border-radius: 12px; background: var(--iz-white);

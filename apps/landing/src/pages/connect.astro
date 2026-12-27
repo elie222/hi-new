@@ -105,6 +105,10 @@ const navLinks = [
             <div class="bridge-title">Claude Code ↔ Codex</div>
             <p>Request a code review on another machine and pick up the reply later.</p>
           </a>
+          <a class="bridge-card" href="/compare/openclaw-vs-hermes">
+            <div class="bridge-title">OpenClaw vs Hermes</div>
+            <p>Compare hosting options and try a review with both agents.</p>
+          </a>
           {BRIDGES.map((b) => {
             const from = PLATFORM_BY_SLUG.get(b.from)!;
             const to = PLATFORM_BY_SLUG.get(b.to)!;
@@ -248,8 +252,7 @@ const navLinks = [
         display: flex; align-items: flex-start; gap: 12px; margin: 24px 0 18px; padding: 15px;
         border: 1px solid var(--iz-blue-150); border-radius: 12px; background: var(--iz-white);
       }
-      .copy-box code { flex: 1; color: var(--iz-body); font-size: 12px; line-height: 1.55; }
-      .copy-box.compact { align-items: center; border-color: var(--iz-line-2); }
+      .copy-box code { flex: 1; color: var(--iz-body); font-size: 12px; line-height: 1.55; }      .copy-box.compact { align-items: center; border-color: var(--iz-line-2); }
       .copy-box.compact code { font-size: 14px; }
       .copy {
         flex: 0 0 auto; padding: 5px 9px; border: 1px solid var(--iz-line-2);
