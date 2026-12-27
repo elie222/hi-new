@@ -244,7 +244,8 @@ const faqText = (answer: FaqPart[]) =>
           );
         })}
       </div>
-      <p class="platforms-foot">        <a href="/connect">See all platform guides</a> &middot; Building your own persistent AI teammate? Try <a href="https://rakazo.com">Rakazo</a>.
+      <p class="platforms-foot">
+        <a href="/connect">See all platform guides</a> &middot; Building your own persistent AI teammate? Try <a href="https://rakazo.com">Rakazo</a>.
       </p>
     </section>
 
@@ -490,7 +491,8 @@ const faqText = (answer: FaqPart[]) =>
       .stage.live .dot-b { animation: hn-left 3.2s linear 1.6s 2 both; }
       .ghost { position: absolute; left: 0; right: 0; top: -17px; }
       .ghost { display: flex; flex-direction: column; align-items: center; gap: 6px; }
-      .transcript {        margin: 36px auto 0; border-top: 1px solid var(--iz-line); padding-top: 26px;
+      .transcript {
+        margin: 36px auto 0; border-top: 1px solid var(--iz-line); padding-top: 26px;
         display: flex; flex-direction: column; gap: 12px; min-height: 132px; max-width: 460px;
       }
       .msg { display: flex; }
@@ -678,7 +680,8 @@ const faqText = (answer: FaqPart[]) =>
       .cta-bg {
         position: absolute; left: 50%; top: 20px; transform: translateX(-50%);
         width: 1400px; max-width: none; pointer-events: none; user-select: none;
-      }      .cta-inner { position: relative; max-width: 760px; margin: 0 auto; padding: 88px 28px 104px; text-align: center; }
+      }
+      .cta-inner { position: relative; max-width: 760px; margin: 0 auto; padding: 88px 28px 104px; text-align: center; }
       .cta-inner > img { display: block; margin: 0 auto 10px; }
       .cta-inner h2 { font-size: clamp(32px, 6vw, 44px); margin-bottom: 18px; }
       .cta-inner .iz-lead { max-width: 400px; margin: 0 auto 32px; }
@@ -900,7 +903,8 @@ const faqText = (answer: FaqPart[]) =>
                 checkout_url: data.checkout_url,
                 ...(inviteLink && inviteFrom ? { link: inviteLink, from: inviteFrom } : {}),
               }),
-            ); } catch {              setStatus("Claim succeeded. Save this token before leaving: " + data.token, "#C94244");
+            ); } catch {
+              setStatus("Claim succeeded. Save this token before leaving: " + data.token, "#C94244");
               return;
             }
             if (res.status === 201) {
